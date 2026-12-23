@@ -616,9 +616,9 @@
     "title": "MCP-Server"
   },
   "mcpTunnel": {
-    "accessHint": "Anyone with the URL and token can read all project paths, repository status, session text and private bot chats. The relay can see requests and replies.",
     "control": "Allow remote control",
     "controlActive": "Remote control",
+    "controlWarning": "Clients can create bots, start or rename sessions, send or stop prompts, and manage queued work. Prompts can run commands, change files and spend credits.",
     "copyFailed": "Could not copy. Focus Roxy and try again.",
     "copyToken": "Copy token",
     "copyUrl": "Copy URL",
@@ -626,14 +626,14 @@
     "expired": "This tunnel expired. Start another to get a new URL and token.",
     "heading": "MCP Tunnel",
     "online": "Live until {{time}}",
+    "readAccess": "Anyone with the URL and token can read project paths, repository status, session text, queued prompts and private bot chats. The relay can see requests and replies.",
     "readOnly": "Read only",
     "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
     "start": "Start Tunnel",
     "starting": "Connecting...",
     "stop": "Stop Tunnel",
     "stopHint": "Stopping or closing Roxy revokes access. Work already queued can continue.",
-    "unavailable": "Could not verify tunnel status. Reopen Settings or close Roxy to stop sharing.",
-    "warning": "Clients can create bots, create or rename sessions, and send or stop prompts. Prompts can run commands, change files and spend credits."
+    "unavailable": "Could not verify tunnel status. Reopen Settings or close Roxy to stop sharing."
   },
   "models": {
     "accountDisconnected": "Das Provider-Konto dieser Sitzung ist getrennt. Wählen Sie ein Konto im Modell-Picker, bevor Sie erneut senden.",

@@ -627,10 +627,10 @@
   },
   "mcpTunnel": {
     "heading": "MCP Tunnel",
-    "accessHint": "Anyone with the URL and token can read all project paths, repository status, session text and private bot chats. The relay can see requests and replies.",
+    "readAccess": "Anyone with the URL and token can read project paths, repository status, session text, queued prompts and private bot chats. The relay can see requests and replies.",
     "control": "Allow remote control",
     "controlActive": "Remote control",
-    "warning": "Clients can create bots, create or rename sessions, and send or stop prompts. Prompts can run commands, change files and spend credits.",
+    "controlWarning": "Clients can create bots, start or rename sessions, send or stop prompts, and manage queued work. Prompts can run commands, change files and spend credits.",
     "start": "Start Tunnel",
     "stop": "Stop Tunnel",
     "starting": "Connecting...",

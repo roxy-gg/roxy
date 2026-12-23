@@ -55,7 +55,7 @@ async function test() {
   await client.connect(
     new StreamableHTTPClientTransport(url, { requestInit: { headers, redirect: 'error' } })
   )
-  assert.equal((await client.listTools()).tools.length, 6)
+  assert.equal((await client.listTools()).tools.length, 8)
   await client.close()
   await run(`${button}.click()`)
   await waitFor(`${panel} && !${panel}.querySelector('code')`)

@@ -116,7 +116,16 @@ async function test(): Promise<void> {
       })
       assert.equal(reply.status, expected)
     }
-    assert.equal((await first.client.listTools()).tools.length, 6)
+    assert.equal((await first.client.listTools()).tools.length, 8)
+    for (const name of ['chat_queue', 'queue_manage', 'session_create']) {
+      const args =
+        name === 'session_create'
+          ? { project: 'first', prompt: 'blocked' }
+          : name === 'chat_queue'
+            ? { chatId: chat.id, prompts: ['blocked'] }
+            : { chatId: chat.id, action: 'resume' }
+      assert.equal((await first.client.callTool({ name, arguments: args })).isError, true)
+    }
     assert.equal(
       (
         await first.client.callTool({
@@ -136,6 +145,9 @@ async function test(): Promise<void> {
       true
     )
     assert.deepEqual((await call(first.client, 'project_list')).items, [project])
+    assert.deepEqual((await call(first.client, 'repo_search', { query: 'IRS' })).items, [
+      { name: 'first', path: path.join(project, 'first'), registered: false }
+    ])
     assert.equal((await call(first.client, 'repo_list', { project })).roots.length, 2)
     assert.equal((await call(first.client, 'repo_status', { id: chat.id })).length, 2)
     assert.equal((await call(first.client, 'session_list')).items.length, 1)
@@ -168,7 +180,7 @@ async function test(): Promise<void> {
     stopTunnel()
     assert.throws(copyTunnelToken)
     const second = await open(true)
-    assert.equal((await second.client.listTools()).tools.length, 11)
+    assert.equal((await second.client.listTools()).tools.length, 15)
     assert.notEqual(first.url, second.url)
     assert.equal((await fetch(first.url, { headers: first.headers })).status, 401)
     assert.equal((await fetch(second.url, { headers: first.headers })).status, 401)
@@ -186,11 +198,56 @@ async function test(): Promise<void> {
       assert.equal((await call(second.client, 'chat_read', { chatId })).paused, true)
     }
     assert.equal((getDb().prepare('SELECT count(*) AS n FROM queue').get() as { n: number }).n, 2)
+    const other = path.join(temp, 'other', 'second')
+    mkdirSync(other, { recursive: true })
+    repo.ensureProject(other)
+    assert.equal((await call(second.client, 'repo_search', { query: 'second' })).items.length, 2)
+    for (const target of ['second', temp, path.join(project, 'first', '.git')]) {
+      const rejected = await second.client.callTool({
+        name: 'session_create',
+        arguments: { project: target, prompt: 'wrong target' }
+      })
+      assert.equal(rejected.isError, true)
+    }
+    assert.equal(repo.listSessionsStatus().length, 2)
+    const pausedBatch = await call(second.client, 'chat_queue', {
+      chatId: created.id,
+      prompts: ['later'],
+      notBefore: Date.now() + 3600000
+    })
+    assert.equal(pausedBatch.paused, true)
+    const pausedQueue = await call(second.client, 'queue_list', { chatId: created.id })
+    assert.equal(pausedQueue.items[1].waitReason, 'paused')
+    assert.equal(pausedQueue.items[1].queueId, pausedBatch.queueIds[0])
+    assert.equal(
+      (
+        await second.client.callTool({
+          name: 'queue_manage',
+          arguments: { action: 'cancel', chatId: bot.chatId, queueId: pausedBatch.queueIds[0] }
+        })
+      ).isError,
+      true
+    )
+    await call(second.client, 'queue_manage', {
+      chatId: created.id,
+      action: 'cancel',
+      queueId: pausedQueue.items[0].queueId
+    })
+    await call(second.client, 'queue_manage', { chatId: created.id, action: 'resume' })
+    assert.equal(
+      (await call(second.client, 'queue_list', { chatId: created.id })).items[0].waitReason,
+      'delayed'
+    )
 
     // Keep the MCP client on the real network. Only the model transport is a
     // fixture; Roxy's scheduler, agent turn, and transcript persistence are real.
     const realFetch = globalThis.fetch
     const model = 'test-model'
+    let release!: () => void
+    const holdFirst = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const received: string[] = []
     globalThis.fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input))
       if (url.origin === origin) return realFetch(input, init)
@@ -209,7 +266,9 @@ async function test(): Promise<void> {
         })
       if (url.hostname !== 'model.invalid') throw new Error('Unexpected provider')
       const prompt = JSON.parse(String(init?.body)).messages.at(-1).content
-      assert.match(JSON.stringify(prompt), /public round trip/)
+      const text = JSON.stringify(prompt)
+      if (text.includes('first task')) await holdFirst
+      received.push(text)
       const frame = {
         choices: [{ delta: { content: 'Local agent answered.' }, finish_reason: null }]
       }
@@ -224,6 +283,8 @@ async function test(): Promise<void> {
       defaultModel: model
     })
     repo.setChatConfig(bot.chatId, { providerId: provider.id, model })
+    repo.setActiveProvider(provider.id, model)
+    repo.setAutoWorkstream(false)
     startAutomation()
     const sent = await call(second.client, 'chat_send', {
       chatId: bot.chatId,
@@ -238,6 +299,68 @@ async function test(): Promise<void> {
     }
     assert.equal(reply.messages.at(-1)?.text, 'Local agent answered.')
     assert.equal(reply.messages.at(-1)?.botUsername, bot.username)
+    const session = await call(second.client, 'session_create', {
+      project: 'FIRST',
+      prompt: 'first task'
+    })
+    const chatId = session.chatId
+    assert.equal(repo.getChatWorkspace(chatId), path.join(project, 'first'))
+    assert.equal(
+      (await call(second.client, 'session_list', { project: 'first' })).items[0].id,
+      chatId
+    )
+    const batch = await call(second.client, 'chat_queue', {
+      chatId,
+      prompts: ['draft', 'remove', 'third task']
+    })
+    const busy = await call(second.client, 'queue_list', { chatId })
+    assert.equal(busy.running, true)
+    assert.deepEqual(
+      busy.items.map((item: { queueId: string }) => item.queueId),
+      [session.queueId, ...batch.queueIds]
+    )
+    assert.equal(busy.items[1].waitReason, 'busy')
+    assert.equal(
+      (
+        await second.client.callTool({
+          name: 'queue_manage',
+          arguments: { action: 'cancel', chatId, queueId: session.queueId }
+        })
+      ).isError,
+      true
+    )
+    await call(second.client, 'queue_manage', {
+      chatId,
+      action: 'edit',
+      queueId: batch.queueIds[0],
+      prompt: 'second task'
+    })
+    await call(second.client, 'queue_manage', {
+      chatId,
+      action: 'cancel',
+      queueId: batch.queueIds[1]
+    })
+    release()
+    for (let i = 0; i < 30; i++) {
+      reply = await call(second.client, 'chat_read', { chatId })
+      if (!reply.running && !reply.queue.length) break
+      await delay(150)
+    }
+    assert.equal(reply.queue.length, 0)
+    assert.deepEqual(
+      reply.messages
+        .filter((m: { role: string }) => m.role === 'user')
+        .map((m: { text: string }) => m.text),
+      ['first task', 'second task', 'third task']
+    )
+    assert.equal(received.length, 4)
+    assert.match(received[0], /public round trip/)
+    assert.match(received[1], /first task/)
+    assert.match(received[2], /second task/)
+    assert.match(received[3], /third task/)
+    console.log(
+      'MCP: targeted repository, busy queue, pause, delay, edit, cancel and ordered delivery passed'
+    )
     globalThis.fetch = realFetch
     stopAutomation()
     console.log(

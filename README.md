@@ -99,16 +99,33 @@ Streamable HTTP server in your MCP client. Select bearer authentication and use
 connectors and legacy SSE clients are not supported.
 
 Read-only access covers all projects and private bot chats: `project_list`,
-`repo_list`, `repo_status`, `session_list`, `bot_list`, and `chat_read`. Chat text
+`repo_search`, `repo_list`, `repo_status`, `session_list`, `bot_list`, `queue_list`
+and `chat_read`. Chat text and queued prompts
 may contain sensitive information. Only share with a trusted client. The relay
 terminates TLS and processes requests and replies; this is not end-to-end encryption.
 
 Enable **Allow remote control** before starting to add `session_create`,
-`session_rename`, `bot_create`, `chat_send` and `chat_stop`. Treat this as granting
+`session_rename`, `bot_create`, `chat_send`, `chat_queue`, `queue_manage` and
+`chat_stop`. Treat this as granting
 access to your machine: prompts run with the target agent's permissions and can
 use paid services. Pass a session ID or a bot's `chatId` to `chat_send`, then poll
 `chat_read` for progress. Sending resumes a paused queue. A timeout does not mean
 a prompt failed; check before retrying.
+
+For example, ask a connected client: "Start a session in Security UX to fix the
+empty search state. Queue a follow-up to run the tests, then summarize the changes."
+
+1. `repo_search` finds registered projects and direct repository children of
+   multi-repo folders. `session_create` accepts a unique case-insensitive folder
+   name or exact path, an optional title and an optional initial prompt. Ambiguous
+   names require a path. A selected child becomes its own sidebar project.
+2. Pass the returned `chatId` to `chat_queue` with `prompts` in order (1-10 per
+   call). Work starts when idle. `notBefore` can delay a batch until a Unix
+   timestamp in milliseconds. A delayed user prompt also holds later user prompts.
+3. `queue_list` shows IDs, previews and wait reasons. `queue_manage` can `edit`
+   or `cancel` a waiting user prompt by `queueId`, or `resume` a stopped queue.
+   Unlike `chat_send`, `chat_queue` respects a pause. Each prompt is a separate
+   turn, not conditional on success of the previous one. Use `chat_read` for replies.
 
 **Stop Tunnel**, closing the main window, disconnection or expiry (12 hours)
 revokes the endpoint, not already accepted work. Each start issues a new URL and

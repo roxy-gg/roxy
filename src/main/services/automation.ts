@@ -129,7 +129,7 @@ export function enqueuePrompt(
     scheduleId?: string
     hops?: number
     continueReply?: boolean
-    /** Explicit tool send/create resumes Stop only after admission succeeds. */
+    /** Explicit sends resume Stop; queue-only additions can preserve a pause. */
     resume?: boolean
     /** Set when the prompt is machine-generated on a bot's behalf, so the
      *  transcript attributes it to that bot instead of to the user. */
@@ -213,7 +213,7 @@ export function enqueuePrompt(
       )
     return item
   })()
-  if (!options.sourceChatId || options.fromUser || options.resume) resumeQueue(chatId)
+  if (options.resume ?? (!options.sourceChatId || options.fromUser)) resumeQueue(chatId)
   // Claim eligible sends before observers see a waiting row. Same-chat
   // handoffs remain pending until the caller releases its turn.
   if (timer && !getDb().inTransaction) drainChat(chatId)

@@ -79,7 +79,7 @@ export function McpTunnel(): JSX.Element {
           {running ? t('mcpTunnel.stop') : t('mcpTunnel.start')}
         </Button>
       </div>
-      <p className="leading-relaxed">{t('mcpTunnel.accessHint')}</p>
+      <p className="leading-relaxed">{t('mcpTunnel.readAccess')}</p>
       {running ? (
         <p className="font-medium text-text">
           {state.control ? t('mcpTunnel.controlActive') : t('mcpTunnel.readOnly')}
@@ -96,7 +96,7 @@ export function McpTunnel(): JSX.Element {
         </div>
       )}
       {(running ? state.control : control) && (
-        <p className="leading-relaxed text-warning">{t('mcpTunnel.warning')}</p>
+        <p className="leading-relaxed text-warning">{t('mcpTunnel.controlWarning')}</p>
       )}
       {state?.phase === 'online' && (
         <div className="flex flex-col gap-3 border-t border-border pt-3">
