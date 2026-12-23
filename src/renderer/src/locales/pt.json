@@ -615,6 +615,26 @@
     "subtitle": "Conecte servidores de ferramentas externas do Protocolo de Contexto de Modelo (MCP) (sistema de arquivos, GitHub, bancos de dados, navegadores, …) para expandir o que Roxy pode fazer. Edite o JSON bruto de qualquer servidor com o botão { } para depurá-lo. Os servidores também são lidos de um workspace .roxy/mcp.json, e o agente pode adicioná-los ele mesmo com a ferramenta mcp.",
     "title": "Servidores MCP"
   },
+  "mcpTunnel": {
+    "accessHint": "Anyone with the URL and token can read all project paths, repository status, session text and private bot chats. The relay can see requests and replies.",
+    "control": "Allow remote control",
+    "controlActive": "Remote control",
+    "copyFailed": "Could not copy. Focus Roxy and try again.",
+    "copyToken": "Copy token",
+    "copyUrl": "Copy URL",
+    "error": "The tunnel disconnected or could not reach the relay. Check your connection and start a new tunnel.",
+    "expired": "This tunnel expired. Start another to get a new URL and token.",
+    "heading": "MCP Tunnel",
+    "online": "Live until {{time}}",
+    "readOnly": "Read only",
+    "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
+    "start": "Start Tunnel",
+    "starting": "Connecting...",
+    "stop": "Stop Tunnel",
+    "stopHint": "Stopping or closing Roxy revokes access. Work already queued can continue.",
+    "unavailable": "Could not verify tunnel status. Reopen Settings or close Roxy to stop sharing.",
+    "warning": "Clients can create bots, create or rename sessions, and send or stop prompts. Prompts can run commands, change files and spend credits."
+  },
   "models": {
     "accountDisconnected": "A conta do provedor desta sessão está desconectada. Escolha uma conta no seletor de modelos antes de enviar novamente.",
     "accountUnavailable": "Nenhum modelo está disponível em {{provider}}. Tente novamente ou verifique a conexão desta conta em Configurações.",

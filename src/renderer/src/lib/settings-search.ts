@@ -100,6 +100,13 @@ export const SETTINGS_SEARCH = [
     terms: ['mcp.addServer', 'mcp.kindLocal', 'mcp.kindRemote', 'mcp.editRawJson']
   },
   {
+    section: 'mcp-tunnel',
+    title: 'mcpTunnel.heading',
+    description: 'mcpTunnel.accessHint',
+    target: 'settings-mcp-tunnel-heading',
+    terms: ['mcpTunnel.start', 'mcpTunnel.control', 'mcpTunnel.setup']
+  },
+  {
     section: 'engineering',
     title: 'engineering.heading',
     description: 'engineering.description',

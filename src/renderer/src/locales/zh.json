@@ -615,6 +615,26 @@
     "subtitle": "连接外部模型上下文协议工具服务器（文件系统、GitHub、数据库、浏览器等）以扩展 Roxy 的功能。使用 { } 按钮编辑任何服务器的原始 JSON 以进行调试。服务器也会从工作区 .roxy/mcp.json 中读取，代理可以使用 mcp 工具自行添加它们。",
     "title": "MCP 服务器"
   },
+  "mcpTunnel": {
+    "accessHint": "Anyone with the URL and token can read all project paths, repository status, session text and private bot chats. The relay can see requests and replies.",
+    "control": "Allow remote control",
+    "controlActive": "Remote control",
+    "copyFailed": "Could not copy. Focus Roxy and try again.",
+    "copyToken": "Copy token",
+    "copyUrl": "Copy URL",
+    "error": "The tunnel disconnected or could not reach the relay. Check your connection and start a new tunnel.",
+    "expired": "This tunnel expired. Start another to get a new URL and token.",
+    "heading": "MCP Tunnel",
+    "online": "Live until {{time}}",
+    "readOnly": "Read only",
+    "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
+    "start": "Start Tunnel",
+    "starting": "Connecting...",
+    "stop": "Stop Tunnel",
+    "stopHint": "Stopping or closing Roxy revokes access. Work already queued can continue.",
+    "unavailable": "Could not verify tunnel status. Reopen Settings or close Roxy to stop sharing.",
+    "warning": "Clients can create bots, create or rename sessions, and send or stop prompts. Prompts can run commands, change files and spend credits."
+  },
   "models": {
     "accountDisconnected": "此会话的提供商账户已断开连接。请在模型选择器中选择一个账户，然后再发送。",
     "accountUnavailable": "无法从 {{provider}} 获取模型。请重试，或在“设置”中检查此账户的连接。",

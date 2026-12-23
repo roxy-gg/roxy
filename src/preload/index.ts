@@ -12,6 +12,7 @@ import type {
   BrowserTab,
   BrowserProxyConfig,
   RemoteState,
+  McpTunnelState,
   RemoteDelta,
   SessionsUpdated,
   SubagentDelta,
@@ -200,6 +201,18 @@ const roxy: RoxyApi = {
     installSkill: (id, reviewId) => ipcRenderer.invoke(CHANNELS.catalogInstallSkill, id, reviewId),
     mcpSetup: (id) => ipcRenderer.invoke(CHANNELS.catalogMcpSetup, id),
     installMcp: (input) => ipcRenderer.invoke(CHANNELS.catalogInstallMcp, input)
+  },
+  mcpTunnel: {
+    status: () => ipcRenderer.invoke(CHANNELS.tunnelStatus),
+    start: (control) => ipcRenderer.invoke(CHANNELS.tunnelStart, control),
+    stop: () => ipcRenderer.invoke(CHANNELS.tunnelStop),
+    copyToken: () => ipcRenderer.invoke(CHANNELS.tunnelCopy),
+    onState: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, state: McpTunnelState): void =>
+        callback(state)
+      ipcRenderer.on(CHANNELS.tunnelState, handler)
+      return () => ipcRenderer.removeListener(CHANNELS.tunnelState, handler)
+    }
   },
   mcp: {
     list: () => ipcRenderer.invoke(CHANNELS.mcpList),

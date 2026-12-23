@@ -615,6 +615,26 @@
     "subtitle": "قم بتوصيل خوادم أدوات بروتوكول سياق النموذج (MCP) الخارجية (نظام الملفات، GitHub، قواعد البيانات، المتصفحات، ...) لتوسيع ما يمكن لـ Roxy فعله. قم بتحرير JSON الخام لأي خادم باستخدام زر { } لتصحيحه. تُقرأ الخوادم أيضًا من مساحة عمل .roxy/mcp.json، ويمكن للوكيل إضافتها بنفسه باستخدام أداة mcp.",
     "title": "خوادم MCP"
   },
+  "mcpTunnel": {
+    "accessHint": "Anyone with the URL and token can read all project paths, repository status, session text and private bot chats. The relay can see requests and replies.",
+    "control": "Allow remote control",
+    "controlActive": "Remote control",
+    "copyFailed": "Could not copy. Focus Roxy and try again.",
+    "copyToken": "Copy token",
+    "copyUrl": "Copy URL",
+    "error": "The tunnel disconnected or could not reach the relay. Check your connection and start a new tunnel.",
+    "expired": "This tunnel expired. Start another to get a new URL and token.",
+    "heading": "MCP Tunnel",
+    "online": "Live until {{time}}",
+    "readOnly": "Read only",
+    "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
+    "start": "Start Tunnel",
+    "starting": "Connecting...",
+    "stop": "Stop Tunnel",
+    "stopHint": "Stopping or closing Roxy revokes access. Work already queued can continue.",
+    "unavailable": "Could not verify tunnel status. Reopen Settings or close Roxy to stop sharing.",
+    "warning": "Clients can create bots, create or rename sessions, and send or stop prompts. Prompts can run commands, change files and spend credits."
+  },
   "models": {
     "accountDisconnected": "حساب المزود لهذه الجلسة غير متصل. اختر حسابًا في منتقي النموذج قبل الإرسال مرة أخرى.",
     "accountUnavailable": "لا توجد نماذج متاحة من {{provider}}. أعد المحاولة، أو تحقق من اتصال هذا الحساب في الإعدادات.",

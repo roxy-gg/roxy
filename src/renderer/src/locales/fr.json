@@ -615,6 +615,26 @@
     "subtitle": "Connectez des serveurs d'outils externes Model Context Protocol (système de fichiers, GitHub, bases de données, navigateurs, …) pour étendre les capacités de Roxy. Modifiez le JSON brut de n'importe quel serveur avec le bouton { } pour le déboguer. Les serveurs sont également lus à partir d'un fichier .roxy/mcp.json de l'espace de travail, et l'agent peut les ajouter lui-même avec l'outil mcp.",
     "title": "Serveurs MCP"
   },
+  "mcpTunnel": {
+    "accessHint": "Anyone with the URL and token can read all project paths, repository status, session text and private bot chats. The relay can see requests and replies.",
+    "control": "Allow remote control",
+    "controlActive": "Remote control",
+    "copyFailed": "Could not copy. Focus Roxy and try again.",
+    "copyToken": "Copy token",
+    "copyUrl": "Copy URL",
+    "error": "The tunnel disconnected or could not reach the relay. Check your connection and start a new tunnel.",
+    "expired": "This tunnel expired. Start another to get a new URL and token.",
+    "heading": "MCP Tunnel",
+    "online": "Live until {{time}}",
+    "readOnly": "Read only",
+    "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
+    "start": "Start Tunnel",
+    "starting": "Connecting...",
+    "stop": "Stop Tunnel",
+    "stopHint": "Stopping or closing Roxy revokes access. Work already queued can continue.",
+    "unavailable": "Could not verify tunnel status. Reopen Settings or close Roxy to stop sharing.",
+    "warning": "Clients can create bots, create or rename sessions, and send or stop prompts. Prompts can run commands, change files and spend credits."
+  },
   "models": {
     "accountDisconnected": "Le compte du fournisseur de cette session est déconnecté. Choisissez un compte dans le sélecteur de modèle avant de renvoyer.",
     "accountUnavailable": "Aucun modèle n'est disponible auprès de {{provider}}. Réessayez, ou vérifiez la connexion de ce compte dans les paramètres.",

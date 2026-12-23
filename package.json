@@ -17,6 +17,9 @@
     "predev": "node script/predev.mjs",
     "dev": "electron-vite dev",
     "start": "electron-vite preview",
+    "mcp:preview": "node script/mcp-preview.mjs",
+    "smoke:mcp-public-ui": "node script/mcp-preview.mjs --ui-test",
+    "smoke:mcp-public": "esbuild test/mcp-tunnel.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/mcp-tunnel.cjs && node script/mcp-preview.mjs --smoke",
     "build": "npm run typecheck && node --max-old-space-size=4096 ./node_modules/electron-vite/bin/electron-vite.js build",
     "build:unpack": "npm run build && electron-builder --dir",
     "build:win": "npm run build && electron-builder --win",
@@ -46,6 +49,7 @@
     "smoke:engineering-ui": "electron test/canvas/engineering-smoke.cjs",
     "smoke:catalog": "esbuild test/catalog-mcp.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/catalog-mcp.cjs && node test/.out/catalog-mcp.cjs && esbuild test/catalog.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/catalog.cjs && node test/.out/catalog.cjs",
     "smoke:catalog-ui": "electron test/canvas/catalog-smoke.cjs",
+    "smoke:mcp-tunnel": "esbuild test/mcp-tunnel.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/mcp-tunnel.cjs && electron test/.out/mcp-tunnel.cjs",
     "smoke:shared": "esbuild test/shared.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/shared.cjs && node test/.out/shared.cjs",
     "smoke:voice": "esbuild test/voice.ts --bundle --platform=node --format=cjs --outfile=test/.out/voice.cjs && node test/.out/voice.cjs && node test/voice-service.mjs",
     "smoke:voice-ui": "electron test/canvas/voice-smoke.cjs",
@@ -130,6 +134,7 @@
     "tinyglobby": "^0.2.17",
     "uiohook-napi": "1.5.5",
     "ws": "^8.21.0",
+    "zod": "^4.4.3",
     "zustand": "^5.0.14"
   },
   "devDependencies": {

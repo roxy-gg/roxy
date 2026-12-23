@@ -32,6 +32,7 @@ import { cleanupToolOutputs } from './services/tool-output-store'
 import { shutdownAllLsp } from './services/lsp'
 import { shutdownAllMcp } from './services/mcp'
 import { shutdownRemote } from './services/remote'
+import { stopTunnel } from './services/mcp-tunnel'
 import { shutdownCliProxy } from './services/cliproxy'
 import { initAutoUpdater } from './services/updater'
 import { initTracking, shutdownTracking } from './services/track'
@@ -83,7 +84,9 @@ function createWindow(): BrowserWindow {
   })
 
   primaryWindow = mainWindow
+  mainWindow.webContents.on('render-process-gone', () => stopTunnel())
   mainWindow.on('closed', () => {
+    stopTunnel()
     if (primaryWindow === mainWindow) primaryWindow = null
   })
 
@@ -231,6 +234,7 @@ let engineeringQuit = false
 // Wait until windows accept closing, including unsaved-editor confirmation,
 // before shutting down services. A cancelled quit must leave Roxy operational.
 app.on('will-quit', (event) => {
+  stopTunnel()
   if (!engineeringQuit) {
     event.preventDefault()
     engineeringQuit = true

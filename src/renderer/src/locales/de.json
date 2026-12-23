@@ -615,6 +615,26 @@
     "subtitle": "Verbinden Sie externe Model Context Protocol Tool-Server (Dateisystem, GitHub, Datenbanken, Browser, …), um die Funktionen von Roxy zu erweitern. Bearbeiten Sie die rohe JSON-Konfiguration eines Servers mit der Schaltfläche { }, um ihn zu debuggen. Server werden auch aus einer .roxy/mcp.json im Arbeitsbereich gelesen, und der Agent kann sie selbst mit dem mcp-Tool hinzufügen.",
     "title": "MCP-Server"
   },
+  "mcpTunnel": {
+    "accessHint": "Anyone with the URL and token can read all project paths, repository status, session text and private bot chats. The relay can see requests and replies.",
+    "control": "Allow remote control",
+    "controlActive": "Remote control",
+    "copyFailed": "Could not copy. Focus Roxy and try again.",
+    "copyToken": "Copy token",
+    "copyUrl": "Copy URL",
+    "error": "The tunnel disconnected or could not reach the relay. Check your connection and start a new tunnel.",
+    "expired": "This tunnel expired. Start another to get a new URL and token.",
+    "heading": "MCP Tunnel",
+    "online": "Live until {{time}}",
+    "readOnly": "Read only",
+    "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
+    "start": "Start Tunnel",
+    "starting": "Connecting...",
+    "stop": "Stop Tunnel",
+    "stopHint": "Stopping or closing Roxy revokes access. Work already queued can continue.",
+    "unavailable": "Could not verify tunnel status. Reopen Settings or close Roxy to stop sharing.",
+    "warning": "Clients can create bots, create or rename sessions, and send or stop prompts. Prompts can run commands, change files and spend credits."
+  },
   "models": {
     "accountDisconnected": "Das Provider-Konto dieser Sitzung ist getrennt. Wählen Sie ein Konto im Modell-Picker, bevor Sie erneut senden.",
     "accountUnavailable": "Es sind keine Modelle von {{provider}} verfügbar. Versuchen Sie es erneut oder überprüfen Sie die Verbindung dieses Kontos in den Einstellungen.",

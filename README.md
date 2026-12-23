@@ -90,6 +90,51 @@ npm install
 npm run dev
 ```
 
+## MCP Tunnel
+
+Open **Settings > Add-ons > MCP Tunnel** and click **Start Tunnel**. Add the copied URL as a
+Streamable HTTP server in your MCP client. Select bearer authentication and use
+**Copy token** for the secret. For clients with custom headers, use
+`Authorization: Bearer <token>`. Never put it in the URL or a prompt. OAuth-only
+connectors and legacy SSE clients are not supported.
+
+Read-only access covers all projects and private bot chats: `project_list`,
+`repo_list`, `repo_status`, `session_list`, `bot_list`, and `chat_read`. Chat text
+may contain sensitive information. Only share with a trusted client. The relay
+terminates TLS and processes requests and replies; this is not end-to-end encryption.
+
+Enable **Allow remote control** before starting to add `session_create`,
+`session_rename`, `bot_create`, `chat_send` and `chat_stop`. Treat this as granting
+access to your machine: prompts run with the target agent's permissions and can
+use paid services. Pass a session ID or a bot's `chatId` to `chat_send`, then poll
+`chat_read` for progress. Sending resumes a paused queue. A timeout does not mean
+a prompt failed; check before retrying.
+
+**Stop Tunnel**, closing the main window, disconnection or expiry (12 hours)
+revokes the endpoint, not already accepted work. Each start issues a new URL and
+token. No local port or separate tunnel program is needed. The default relay is
+`https://roxy.gg`; set `ROXY_MCP_RELAY` to a trusted HTTPS origin (no path)
+or a loopback development server to override MCP without rerouting phone sharing.
+
+### Public preview before deployment
+
+Install dependencies in both repositories (`ROXY_GG_DIR` defaults to `../roxy.gg`),
+run `npm run build` in Roxy, and make `cloudflared` available on PATH or set
+`CLOUDFLARED_BIN` to its executable. Quit other copies using the same Roxy profile
+before launching the interactive preview.
+
+- `npm run mcp:preview` starts an MCP-only loopback listener on port 3118, creates
+  a temporary Cloudflare Quick Tunnel, waits for public DNS and launches the built
+  desktop. Use **Settings > Add-ons > MCP Tunnel > Start Tunnel** to share. Stop revokes desktop
+  access; quit the app to close the preview relay. Cloudflare terminates TLS.
+  Quick Tunnels are for testing, not a stable production URL.
+- `npm run smoke:mcp-tunnel` tests the full path on loopback by default. Set
+  `ROXY_TEST_MCP_RELAY` to a trusted deployed HTTPS origin to test that relay.
+- `npm run smoke:mcp-public` runs the same test through a fresh Cloudflare URL.
+  `npm run smoke:mcp-public-ui` tests the built app's buttons over that public path.
+  Both use temporary profiles, not the user's database. The agent test stubs the
+  model response; no real model key or paid request is needed.
+
 ## Useful scripts
 
 | Script                | Description                                   |

@@ -60,6 +60,11 @@ import type { SessionConfigPatch } from './session-config'
 import type { ClipboardAction } from './context-menu'
 import type { ResolvedTheme, ThemeView } from './theme'
 
+export type McpTunnelState =
+  | { phase: 'off' | 'error' | 'expired' }
+  | { phase: 'starting'; control: boolean }
+  | { phase: 'online'; control: boolean; url: string; expiresAt: number }
+
 /** A configured MCP server merged with its live connection status (for Settings). */
 export interface McpServerView {
   id: string
@@ -980,6 +985,13 @@ export interface RoxyApi {
     setEnabled(id: string, enabled: boolean): Promise<void>
   }
   catalog: CatalogApi
+  mcpTunnel: {
+    status(): Promise<McpTunnelState>
+    start(control: boolean): Promise<McpTunnelState>
+    stop(): Promise<McpTunnelState>
+    copyToken(): Promise<void>
+    onState(callback: (state: McpTunnelState) => void): () => void
+  }
   mcp: {
     /** List configured MCP servers merged with their live connection status. */
     list(): Promise<McpServerView[]>
