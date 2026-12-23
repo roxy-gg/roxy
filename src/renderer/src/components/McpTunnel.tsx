@@ -3,16 +3,15 @@ import { useTranslation } from 'react-i18next'
 import { Cable, Check, Copy, KeyRound } from 'lucide-react'
 import { useRoxyStore } from '../lib/store'
 import { api } from '../lib/api'
-import { Button, Switch } from './ui'
+import { Button } from './ui'
 
 export function McpTunnel(): JSX.Element {
   const { t } = useTranslation()
   const state = useRoxyStore((s) => s.mcpTunnel)
-  const [control, setControl] = useState(false)
   const [busy, setBusy] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const [copied, setCopied] = useState<'url' | 'token' | 'error' | null>(null)
-  const running = state?.phase === 'online' || state?.phase === 'starting'
+  const running = state && ('url' in state || state.phase === 'storage-error')
 
   useEffect(() => {
     if (!copied) return
@@ -24,9 +23,8 @@ export function McpTunnel(): JSX.Element {
     setBusy(true)
     setCopied(null)
     try {
-      const next = await (running ? api.mcpTunnel.stop() : api.mcpTunnel.start(control))
+      const next = await (running ? api.mcpTunnel.stop() : api.mcpTunnel.start())
       useRoxyStore.setState({ mcpTunnel: next })
-      setControl(false)
       setUnavailable(false)
     } catch {
       setUnavailable(true)
@@ -59,16 +57,13 @@ export function McpTunnel(): JSX.Element {
           <Cable className="size-4" />
           {t('mcpTunnel.heading')}
         </h3>
-        <span role="status" className="me-auto text-success">
+        <span
+          role="status"
+          className={state?.phase === 'online' ? 'me-auto text-success' : 'me-auto'}
+        >
           {state?.phase === 'starting' && t('mcpTunnel.starting')}
-          {state?.phase === 'online' &&
-            t('mcpTunnel.online', {
-              time: new Date(state.expiresAt).toLocaleString(undefined, {
-                weekday: 'short',
-                hour: 'numeric',
-                minute: '2-digit'
-              })
-            })}
+          {state?.phase === 'reconnecting' && t('mcpTunnel.reconnecting')}
+          {state?.phase === 'online' && t('mcpTunnel.live')}
         </span>
         <Button
           size="sm"
@@ -79,25 +74,8 @@ export function McpTunnel(): JSX.Element {
           {running ? t('mcpTunnel.stop') : t('mcpTunnel.start')}
         </Button>
       </div>
-      <p className="leading-relaxed">{t('mcpTunnel.readAccess')}</p>
-      {running ? (
-        <p className="font-medium text-text">
-          {state.control ? t('mcpTunnel.controlActive') : t('mcpTunnel.readOnly')}
-        </p>
-      ) : (
-        <div className="flex items-center justify-between gap-3 text-text">
-          {t('mcpTunnel.control')}
-          <Switch
-            checked={control}
-            disabled={busy || !state}
-            label={t('mcpTunnel.control')}
-            onChange={setControl}
-          />
-        </div>
-      )}
-      {(running ? state.control : control) && (
-        <p className="leading-relaxed text-warning">{t('mcpTunnel.controlWarning')}</p>
-      )}
+      <p className="leading-relaxed">{t('mcpTunnel.access')}</p>
+      {state && 'url' in state && !state.persistent && <p>{t('mcpTunnel.temporary')}</p>}
       {state?.phase === 'online' && (
         <div className="flex flex-col gap-3 border-t border-border pt-3">
           <p className="leading-relaxed">{t('mcpTunnel.setup')}</p>
@@ -123,20 +101,24 @@ export function McpTunnel(): JSX.Element {
               {t('mcpTunnel.copyFailed')}
             </p>
           )}
-          <p>{t('mcpTunnel.stopHint')}</p>
+          <p>{t('mcpTunnel.revoke')}</p>
         </div>
       )}
       {unavailable && (
         <p role="alert" className="text-danger">
-          {t('mcpTunnel.unavailable')}
+          {t('mcpTunnel.unknown')}
         </p>
       )}
       {state?.phase === 'error' && (
         <p role="alert" className="text-danger">
-          {t('mcpTunnel.error')}
+          {t('mcpTunnel.startFailed')}
         </p>
       )}
-      {state?.phase === 'expired' && <p role="status">{t('mcpTunnel.expired')}</p>}
+      {state?.phase === 'storage-error' && (
+        <p role="alert" className="text-danger">
+          {t('mcpTunnel.storageError')}
+        </p>
+      )}
     </section>
   )
 }

@@ -98,13 +98,13 @@ Streamable HTTP server in your MCP client. Select bearer authentication and use
 `Authorization: Bearer <token>`. Never put it in the URL or a prompt. OAuth-only
 connectors and legacy SSE clients are not supported.
 
-Read-only access covers all projects and private bot chats: `project_list`,
+Starting grants remote control. Tools for reading all projects and private bot chats include `project_list`,
 `repo_search`, `repo_list`, `repo_status`, `session_list`, `bot_list`, `queue_list`
 and `chat_read`. Chat text and queued prompts
 may contain sensitive information. Only share with a trusted client. The relay
 terminates TLS and processes requests and replies; this is not end-to-end encryption.
 
-Enable **Allow remote control** before starting to add `session_create`,
+The same connection immediately enables `session_create`,
 `session_rename`, `bot_create`, `chat_send`, `chat_queue`, `queue_manage` and
 `chat_stop`. Treat this as granting
 access to your machine: prompts run with the target agent's permissions and can
@@ -127,9 +127,14 @@ empty search state. Queue a follow-up to run the tests, then summarize the chang
    Unlike `chat_send`, `chat_queue` respects a pause. Each prompt is a separate
    turn, not conditional on success of the previous one. Use `chat_read` for replies.
 
-**Stop Tunnel**, closing the main window, disconnection or expiry (12 hours)
-revokes the endpoint, not already accepted work. Each start issues a new URL and
-token. No local port or separate tunnel program is needed. The default relay is
+There is no expiry. The desktop reconnects after network interruptions and relay
+restarts. While Roxy is closed or asleep, requests cannot reach it. On a stable
+relay with OS secure storage, reopening Roxy restores the same URL and token.
+Temporary Cloudflare previews and devices without secure storage keep credentials
+in memory only. Credentials are never restored to a different relay origin.
+**Stop Tunnel** cancels retries, disconnects and deletes saved credentials. Already
+accepted work can continue. Starting again issues a new URL and token.
+No local port or separate tunnel program is needed. The default relay is
 `https://roxy.gg`; set `ROXY_MCP_RELAY` to a trusted HTTPS origin (no path)
 or a loopback development server to override MCP without rerouting phone sharing.
 

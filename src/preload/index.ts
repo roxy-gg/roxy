@@ -204,7 +204,7 @@ const roxy: RoxyApi = {
   },
   mcpTunnel: {
     status: () => ipcRenderer.invoke(CHANNELS.tunnelStatus),
-    start: (control) => ipcRenderer.invoke(CHANNELS.tunnelStart, control),
+    start: () => ipcRenderer.invoke(CHANNELS.tunnelStart),
     stop: () => ipcRenderer.invoke(CHANNELS.tunnelStop),
     copyToken: () => ipcRenderer.invoke(CHANNELS.tunnelCopy),
     onState: (callback) => {

@@ -188,7 +188,8 @@ export function Sidebar(): JSX.Element {
       unsubscribe()
     }
   }, [])
-  const tunnelLive = tunnel?.phase === 'online'
+  const tunnelLive = tunnel && 'url' in tunnel
+  const tunnelColor = tunnel?.phase === 'online' ? 'bg-success' : 'bg-warning'
   // Green only when truly live; amber while spinning up or reconnecting.
   const remoteDot: 'green' | 'amber' | null =
     remotePhase === 'live'
@@ -531,7 +532,9 @@ export function Sidebar(): JSX.Element {
           >
             <SettingsIcon className="h-4 w-4" />
             {tunnelLive && (
-              <span className="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-success" />
+              <span
+                className={cn('absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full', tunnelColor)}
+              />
             )}
             {remoteDot && (
               <span
@@ -968,10 +971,16 @@ export function Sidebar(): JSX.Element {
       <div className="border-t border-border px-3 py-2">
         {tunnelLive && (
           <SidebarNavItem className="w-full" onClick={() => navigate('/settings/mcp-tunnel')}>
-            <span className="mx-1 h-2 w-2 shrink-0 rounded-full bg-success" />
+            <span className={cn('mx-1 h-2 w-2 shrink-0 rounded-full', tunnelColor)} />
             <span className="flex-1">{t('mcpTunnel.heading')}</span>
             <span className="text-xs text-text-muted">
-              {t(tunnel.control ? 'mcpTunnel.controlActive' : 'mcpTunnel.readOnly')}
+              {t(
+                tunnel.phase === 'online'
+                  ? 'mcpTunnel.live'
+                  : tunnel.phase === 'starting'
+                    ? 'mcpTunnel.starting'
+                    : 'mcpTunnel.reconnecting'
+              )}
             </span>
           </SidebarNavItem>
         )}

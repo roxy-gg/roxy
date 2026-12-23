@@ -45,12 +45,11 @@ let tunnel: Awaited<ReturnType<typeof window.roxy.mcpTunnel.status>> = { phase: 
 Object.assign(window.roxy, {
   mcpTunnel: {
     status: async () => tunnel,
-    start: async (control) =>
+    start: async () =>
       (tunnel = {
         phase: 'online',
-        control,
         url: 'https://example.com/api/mcp/test',
-        expiresAt: Date.now() + 3600000
+        persistent: true
       }),
     stop: async () => (tunnel = { phase: 'off' }),
     copyToken: async () => {},

@@ -1940,12 +1940,9 @@ export function registerIpc(): void {
   const requireRenderer = (event: Electron.IpcMainInvokeEvent): void => {
     if (!trustedWallpaper(event)) throw new Error('Untrusted renderer')
   }
-  ipcMain.handle(CHANNELS.tunnelStart, (event, control: boolean) => {
+  ipcMain.handle(CHANNELS.tunnelStart, (event) => {
     requireRenderer(event)
-    const sender = event.sender
-    return startTunnel(control === true, (state) => {
-      if (!sender.isDestroyed() && !sender.isCrashed()) sender.send(CHANNELS.tunnelState, state)
-    })
+    return startTunnel()
   })
   ipcMain.handle(CHANNELS.tunnelStatus, (event) => {
     requireRenderer(event)

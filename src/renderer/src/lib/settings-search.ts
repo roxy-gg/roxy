@@ -102,9 +102,9 @@ export const SETTINGS_SEARCH = [
   {
     section: 'mcp-tunnel',
     title: 'mcpTunnel.heading',
-    description: 'mcpTunnel.readAccess',
+    description: 'mcpTunnel.access',
     target: 'settings-mcp-tunnel-heading',
-    terms: ['mcpTunnel.start', 'mcpTunnel.control', 'mcpTunnel.setup']
+    terms: ['mcpTunnel.start', 'mcpTunnel.stop', 'mcpTunnel.setup']
   },
   {
     section: 'engineering',

@@ -11,7 +11,9 @@ const {
   StreamableHTTPClientTransport
 } = require('@modelcontextprotocol/sdk/client/streamableHttp.js')
 
-assert(process.env.ROXY_MCP_RELAY?.startsWith('https://'))
+assert(['https:', 'http:'].includes(new URL(process.env.ROXY_MCP_RELAY).protocol))
+if (!process.env.ROXY_MCP_RELAY.startsWith('https://'))
+  assert.equal(new URL(process.env.ROXY_MCP_RELAY).hostname, '127.0.0.1')
 app.setPath('userData', mkdtempSync(path.join(tmpdir(), 'roxy-mcp-ui-')))
 process.env.ROXY_TRACK_DISABLE = '1'
 process.env.ROXY_SKILLS = '0'
@@ -42,9 +44,12 @@ async function test() {
     throw new Error(`Timed out: ${check}`)
   }
   await waitFor(`${button}?.disabled === false`)
+  assert.equal(await run(`${panel}.querySelectorAll('button').length`), 1)
+  assert.equal(await run(`${panel}.querySelectorAll('[role=switch]').length`), 0)
   assert.equal(await run('window.roxy.mcpTunnel.status().then(s => s.phase)'), 'off')
   await run(`${button}.click()`)
   await waitFor(`!!${panel}?.querySelector('code')`)
+  assert.equal(await run(`${panel}.querySelector('[role=status]').textContent`), 'Live')
   const url = new URL(await run(`${panel}.querySelector('code').textContent`))
   assert.equal(url.origin, process.env.ROXY_MCP_RELAY)
   await run(`${panel}.querySelector('button:has(.lucide-key-round)').click()`)
@@ -55,7 +60,9 @@ async function test() {
   await client.connect(
     new StreamableHTTPClientTransport(url, { requestInit: { headers, redirect: 'error' } })
   )
-  assert.equal((await client.listTools()).tools.length, 8)
+  const { tools } = await client.listTools()
+  assert.equal(tools.length, 15)
+  assert(tools.some((tool) => tool.name === 'chat_queue'))
   await client.close()
   await run(`${button}.click()`)
   await waitFor(`${panel} && !${panel}.querySelector('code')`)

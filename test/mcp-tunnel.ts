@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -14,6 +14,8 @@ import * as bots from '../src/main/db/bots'
 import { startAutomation, stopAutomation } from '../src/main/services/automation'
 import {
   copyTunnelToken,
+  restoreTunnel,
+  shutdownTunnel,
   startTunnel,
   stopTunnel,
   tunnelStatus
@@ -69,11 +71,16 @@ async function test(): Promise<void> {
       { type: 'text', text: 'public reply' }
     ]
   })
-  const open = async (control: boolean) => {
-    assert.equal(startTunnel(control, () => {}).phase, 'starting')
-    for (let i = 0; i < 500 && tunnelStatus().phase === 'starting'; i++) await delay(25)
+  const online = async () => {
+    for (let i = 0; i < 500 && tunnelStatus().phase !== 'online'; i++) await delay(25)
     const state = tunnelStatus()
     assert(state.phase === 'online')
+    assert(!('expiresAt' in state))
+    return state
+  }
+  const open = async () => {
+    assert.equal(startTunnel().phase, 'starting')
+    const state = await online()
     assert.equal(new URL(state.url).origin, origin)
     copyTunnelToken()
     assert(token && !JSON.stringify(state).includes(token))
@@ -94,9 +101,9 @@ async function test(): Promise<void> {
   try {
     assert.equal(tunnelStatus().phase, 'off')
     process.env.ROXY_MCP = '0'
-    assert.equal(startTunnel(true, () => {}).phase, 'error')
+    assert.equal(startTunnel().phase, 'error')
     process.env.ROXY_MCP = '1'
-    const first = await open(false)
+    const first = await open()
     assert.equal((await fetch(first.url)).status, 401)
     assert.equal(
       (await fetch(first.url, { headers: { ...first.headers, Origin: 'https://example.org' } }))
@@ -116,25 +123,7 @@ async function test(): Promise<void> {
       })
       assert.equal(reply.status, expected)
     }
-    assert.equal((await first.client.listTools()).tools.length, 8)
-    for (const name of ['chat_queue', 'queue_manage', 'session_create']) {
-      const args =
-        name === 'session_create'
-          ? { project: 'first', prompt: 'blocked' }
-          : name === 'chat_queue'
-            ? { chatId: chat.id, prompts: ['blocked'] }
-            : { chatId: chat.id, action: 'resume' }
-      assert.equal((await first.client.callTool({ name, arguments: args })).isError, true)
-    }
-    assert.equal(
-      (
-        await first.client.callTool({
-          name: 'chat_send',
-          arguments: { chatId: chat.id, prompt: 'blocked' }
-        })
-      ).isError,
-      true
-    )
+    assert.equal((await first.client.listTools()).tools.length, 15)
     assert.equal(repo.listQueue(chat.id).length, 0)
     assert.equal(
       (await first.client.callTool({ name: 'chat_read', arguments: { chatId: child.id } })).isError,
@@ -176,10 +165,52 @@ async function test(): Promise<void> {
     assert.equal(results[0].chatId, bot.chatId)
     assert.equal(results[0].instructions, undefined)
     assert.equal(results[1].id, chat.id)
+    const saved = path.join(temp, 'mcp-tunnel.enc')
+    if (http) {
+      const initial = await online()
+      if (process.platform === 'win32') assert(initial.persistent)
+      if (initial.persistent) {
+        assert(!readFileSync(saved).includes(token))
+        shutdownTunnel()
+        assert.throws(copyTunnelToken)
+        process.env.ROXY_MCP_RELAY = 'http://127.0.0.1:1'
+        restoreTunnel(() => {})
+        assert.equal(tunnelStatus().phase, 'storage-error')
+        process.env.ROXY_MCP_RELAY = origin
+        restoreTunnel(() => {})
+        assert.equal((await online()).url, first.url)
+        const originalToken = token
+        token = ''
+        copyTunnelToken()
+        assert(token === originalToken)
+        console.log('MCP: encrypted restart and relay origin binding passed')
+      }
+      // Force a real WebSocket disconnect and reuse the existing MCP client.
+      const socket = await new Promise<import('node:net').Socket>((resolve) => {
+        http.once('upgrade', (_req: unknown, socket: import('node:net').Socket) => resolve(socket))
+        if (initial.persistent) {
+          shutdownTunnel()
+          restoreTunnel(() => {})
+        } else {
+          stopTunnel()
+          startTunnel()
+        }
+      })
+      const before = await online()
+      socket.destroy()
+      for (let i = 0; i < 50 && tunnelStatus().phase === 'online'; i++) await delay(10)
+      assert.equal(tunnelStatus().phase, 'reconnecting')
+      assert.equal((await online()).url, before.url)
+      if (initial.persistent) assert.equal((await first.client.listTools()).tools.length, 15)
+      console.log('MCP: automatically reconnected with stable URL')
+    }
     await first.client.close()
     stopTunnel()
+    assert(!existsSync(saved))
+    restoreTunnel(() => {})
+    assert.equal(tunnelStatus().phase, 'off')
     assert.throws(copyTunnelToken)
-    const second = await open(true)
+    const second = await open()
     assert.equal((await second.client.listTools()).tools.length, 15)
     assert.notEqual(first.url, second.url)
     assert.equal((await fetch(first.url, { headers: first.headers })).status, 401)
@@ -368,7 +399,7 @@ async function test(): Promise<void> {
     )
     await second.client.close()
     stopTunnel()
-    startTunnel(true, () => {})
+    startTunnel()
     stopTunnel()
     await delay(100)
     assert.equal(tunnelStatus().phase, 'off')

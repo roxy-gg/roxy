@@ -116,7 +116,7 @@ function transcript(chatId: string, start: number) {
   }
 }
 
-export function tunnelServer(control: boolean, active: () => boolean): McpServer {
+export function tunnelServer(active: () => boolean): McpServer {
   const server = new McpServer({ name: 'roxy', version: '1.0.0' })
   async function run(action: () => unknown): Promise<CallToolResult> {
     try {
@@ -298,10 +298,6 @@ export function tunnelServer(control: boolean, active: () => boolean): McpServer
         return transcript(chatId, offset)
       })
   )
-
-  // The grant is immutable for this connection. Read-only clients cannot even
-  // dispatch these names by skipping tools/list.
-  if (!control) return server
 
   server.registerTool(
     'session_create',

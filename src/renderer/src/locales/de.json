@@ -616,24 +616,22 @@
     "title": "MCP-Server"
   },
   "mcpTunnel": {
-    "control": "Allow remote control",
-    "controlActive": "Remote control",
-    "controlWarning": "Clients can create bots, start or rename sessions, send or stop prompts, and manage queued work. Prompts can run commands, change files and spend credits.",
+    "access": "Starting enables remote control until you stop it. Anyone with the URL and token can read private chats and run prompts that change files or spend credits. The relay sees requests and replies.",
     "copyFailed": "Could not copy. Focus Roxy and try again.",
     "copyToken": "Copy token",
     "copyUrl": "Copy URL",
-    "error": "The tunnel disconnected or could not reach the relay. Check your connection and start a new tunnel.",
-    "expired": "This tunnel expired. Start another to get a new URL and token.",
     "heading": "MCP Tunnel",
-    "online": "Live until {{time}}",
-    "readAccess": "Anyone with the URL and token can read project paths, repository status, session text, queued prompts and private bot chats. The relay can see requests and replies.",
-    "readOnly": "Read only",
+    "live": "Live",
+    "reconnecting": "Reconnecting...",
+    "revoke": "Stop Tunnel revokes the URL and token. Work already queued can continue.",
     "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
     "start": "Start Tunnel",
+    "startFailed": "Could not start the tunnel. Check the relay and secure storage settings.",
     "starting": "Connecting...",
     "stop": "Stop Tunnel",
-    "stopHint": "Stopping or closing Roxy revokes access. Work already queued can continue.",
-    "unavailable": "Could not verify tunnel status. Reopen Settings or close Roxy to stop sharing."
+    "storageError": "The saved tunnel is offline. Check your keychain and relay settings, or use Stop Tunnel to remove the saved connection.",
+    "temporary": "This preview or device cannot save the tunnel across app restarts.",
+    "unknown": "Could not verify tunnel status. Try again or quit Roxy to disconnect."
   },
   "models": {
     "accountDisconnected": "Das Provider-Konto dieser Sitzung ist getrennt. Wählen Sie ein Konto im Modell-Picker, bevor Sie erneut senden.",
