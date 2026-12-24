@@ -88,7 +88,7 @@ export function notifyBots(): void {
   }
 }
 
-function emit(delta: RemoteDelta): void {
+function emit(delta: RemoteDelta & { stopped?: boolean }): void {
   const payload = { ...delta, sequence: ++sequence }
   for (const win of BrowserWindow.getAllWindows()) {
     try {
@@ -434,6 +434,7 @@ async function deliver(item: QueueItem): Promise<void> {
   let returnAuthor: { botId?: string; botUsername?: string } = {}
   let started = false
   let savedMessage: Message | undefined
+  let stopped = false
   let relay: ReturnType<typeof relayLocalTurnStart> = null
   try {
     relay = relayLocalTurnStart(item.chatId)
@@ -700,6 +701,7 @@ async function deliver(item: QueueItem): Promise<void> {
     }
   } catch (error) {
     const message = redactImageData(error instanceof Error ? error.message : String(error))
+    stopped = controller.signal.aborted || message === 'Stopped.'
     getDb().transaction(() => {
       if (item.images?.length && !fold.parts.length && repo.getChat(item.chatId))
         savedMessage = repo.addMessage({
@@ -745,6 +747,12 @@ async function deliver(item: QueueItem): Promise<void> {
     if (relay) relayLocalTurnEnd(relay)
     notifyTranscriptChanged(item.chatId)
     notifyAutomation(item.chatId)
-    emit({ sessionId: item.chatId, kind: 'turn', state: 'idle', message: savedMessage })
+    emit({
+      sessionId: item.chatId,
+      kind: 'turn',
+      state: 'idle',
+      message: savedMessage,
+      stopped: stopped || controller.signal.aborted
+    })
   }
 }

@@ -667,6 +667,8 @@
     "start": "Start Narrete capture"
   },
   "notifications": {
+    "botPreview": "Bot notification preview",
+    "botResponseReady": "Bot response ready.",
     "responseReady": "Respuesta lista.",
     "responseReadyForSession": "Respuesta lista: {{session}}"
   },
@@ -968,6 +970,11 @@
       "worktrees": "Configuración de Worktree"
     },
     "notifications": {
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
+      "botIconTitle": "Distinct bot icon",
+      "botSoundTitle": "Bot notification sound",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "botsTitle": "Private bot chats",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",
@@ -986,12 +993,15 @@
         "sparkle": "Sparkle",
         "woodblock": "Woodblock"
       },
+      "chatsTitle": "Chats and projects",
       "completeHint": "Notificar cuando una respuesta esté lista y Roxy no esté en primer plano.",
       "completeTitle": "Respuestas completadas",
+      "customize": "Customize notifications",
       "defaultSound": "Predeterminado",
       "deleteSound": "Eliminar {{name}}",
       "heading": "Notificaciones",
       "importSound": "Importar sonido",
+      "sameAsChats": "Same as chats",
       "soundErrors": {
         "duration": "Elige un sonido de entre 0,1 y 5 segundos de duración.",
         "invalidAudio": "Este archivo no pudo decodificarse. Elige un MP3 o un WAV PCM mono/estéreo (16/24 bits, hasta 48 kHz).",
@@ -1003,6 +1013,7 @@
       "soundHint": "MP3 o WAV, hasta 5 segundos y 2 MiB.",
       "soundLimits": "MP3 o PCM WAV (16/24 bits, hasta 48 kHz), mono o estéreo. De 0,1 a 5 segundos, hasta 2 MiB cada uno.",
       "soundsTitle": "Sonido de notificación",
+      "testBotNotification": "Test bot notification",
       "testNotification": "Notificación de prueba",
       "testSound": "Probar"
     },

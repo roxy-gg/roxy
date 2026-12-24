@@ -258,6 +258,8 @@ interface RoxyStore {
   setTelemetryEnabled: (enabled: boolean) => Promise<void>
   setBranchPrefix: (prefix: string) => Promise<void>
   setNotifyOnComplete: (enabled: boolean) => Promise<void>
+  setNotifyBotsOnComplete: (enabled: boolean) => Promise<void>
+  setBotNotificationIcon: (enabled: boolean) => Promise<void>
   setNarreteEnabled: (enabled: boolean) => Promise<void>
   setWorktreeRoot: (dir: string | null) => Promise<SetWorktreeRootResult>
   setLanguage: (language: Language) => Promise<void>
@@ -569,7 +571,7 @@ function applyAutomationDelta(payload: AutomationDelta): void {
       // Queued, bot and scheduled turns run in main; this is the renderer's only
       // sign that one ended. A Stop pressed on it is consumed here, so the next
       // turn in this session is not silenced by a stale flag.
-      const stopped = Boolean(useRoxyStore.getState().stopChats[id])
+      const stopped = Boolean(payload.stopped || useRoxyStore.getState().stopChats[id])
       if (stopped)
         useRoxyStore.setState((s) => {
           const stopChats = { ...s.stopChats }
@@ -582,9 +584,7 @@ function applyAutomationDelta(payload: AutomationDelta): void {
       void useRoxyStore
         .getState()
         .refreshChats()
-        .then(() =>
-          stopped ? undefined : notifyIfSessionIdle(id, { turnRevision, fromAutomation: true })
-        )
+        .then(() => (stopped ? undefined : notifyIfSessionIdle(id, { turnRevision })))
         .catch((error) => console.warn('Failed to notify turn completion:', error))
       void useRoxyStore.getState().refreshUsage()
     }
@@ -602,17 +602,16 @@ function applyAutomationDelta(payload: AutomationDelta): void {
  * `turnRevision` pins the turn being announced. Main can start the next turn
  * while the queue is being read; that one will announce itself later.
  *
- * `fromAutomation` marks a turn main ran off this queue. Check for main's Stop
- * marker in that case; after a direct send the marker may be stale.
+ * Main reports Stop on the completion event itself, not through old failed
+ * queue rows: those can outlive the turn that was stopped.
  */
 async function notifyIfSessionIdle(
   chatId: string,
-  {
-    turnRevision = automationTurnRevisions.get(chatId),
-    fromAutomation = false
-  }: { turnRevision?: number; fromAutomation?: boolean } = {}
+  { turnRevision = automationTurnRevisions.get(chatId) }: { turnRevision?: number } = {}
 ): Promise<void> {
-  if (!useRoxyStore.getState().settings?.notifyOnComplete) return
+  const initial = useRoxyStore.getState()
+  const bot = initial.chats.some((chat) => chat.id === chatId && chat.kind === 'bot')
+  if (!(bot ? initial.settings?.notifyBotsOnComplete : initial.settings?.notifyOnComplete)) return
   let items: QueueItem[]
   try {
     items = await api.queue.list(chatId)
@@ -620,9 +619,6 @@ async function notifyIfSessionIdle(
     console.warn('Failed to check queue before notifying:', error)
     return
   }
-  // Stopped from somewhere this renderer never saw (the phone, a bot tool):
-  // main marks the interrupted item instead of setting `stopChats`.
-  if (fromAutomation && items[0]?.state === 'failed' && items[0].error === 'Stopped.') return
   if (items.some(isClaimedQueueItem) || nextQueueItem(items)) return
   const state = useRoxyStore.getState()
   if (
@@ -630,11 +626,16 @@ async function notifyIfSessionIdle(
     state.sendingChats[chatId] ||
     state.runningAutomation[chatId] ||
     state.stopChats[chatId] ||
-    !state.settings?.notifyOnComplete
+    !(bot ? state.settings?.notifyBotsOnComplete : state.settings?.notifyOnComplete)
   )
     return
   const chat = state.chats.find((c) => c.id === chatId)
-  if (chat) notifyTurnComplete(state.settings, chat)
+  if (chat && state.settings)
+    notifyTurnComplete(
+      state.settings,
+      chat,
+      state.activeChatId === chatId && window.location.hash === '#/'
+    )
 }
 
 /** Private bot turns always belong to main, even when idle. */
@@ -2086,6 +2087,12 @@ export const useRoxyStore = create<RoxyStore>((set, get) => ({
   },
   setNotifyOnComplete: async (enabled) => {
     set({ settings: await api.settings.setNotifyOnComplete(enabled) })
+  },
+  setNotifyBotsOnComplete: async (enabled) => {
+    set({ settings: await api.settings.setNotifyBotsOnComplete(enabled) })
+  },
+  setBotNotificationIcon: async (enabled) => {
+    set({ settings: await api.settings.setBotNotificationIcon(enabled) })
   },
 
   selectChat: async (id) => {

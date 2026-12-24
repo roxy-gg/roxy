@@ -494,16 +494,15 @@ export interface AppSettings {
    */
   activeThemeId: string | null
   /**
-   * Notify when a turn finishes: chime and OS toast together, or nothing. Defaults off.
+   * Notify when a turn finishes: chime and OS toast together, or nothing. Defaults on.
    *
-   * One switch, not three. Separate sound / toast / when controls were three
-   * ways of asking the same question, and their combinations (toast but no
-   * sound, sound only when unfocused) are noise next to "tell me when it's
-   * done". Staying quiet while you are already watching is not a preference
-   * either - it is what the feature should always do, so it lives in
-   * `shouldNotify` rather than in settings.
+   * Chat/project preference; private bots have their own switch. Each notification
+   * always pairs sound and toast. Focus rules live in `shouldNotify`.
    */
   notifyOnComplete: boolean
+  /** Private bot chats have independent completion preferences. */
+  notifyBotsOnComplete: boolean
+  botNotificationIcon: boolean
   /** Show the opt-in visual feedback capture control in the composer. */
   narreteEnabled: boolean
 }

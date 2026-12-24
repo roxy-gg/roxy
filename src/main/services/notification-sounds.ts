@@ -115,17 +115,22 @@ export async function importSound(
   })
 }
 
-export function selectSound(id: unknown): Promise<NotificationSoundResult> {
+export function selectSound(
+  id: unknown,
+  target: unknown = 'chat'
+): Promise<NotificationSoundResult> {
   return serialize(async () => {
     const state = getSoundLibrary()
     if (
-      id !== null &&
-      !isBuiltinNotificationSound(id) &&
-      (!validId(id) || !state.sounds.some((sound) => sound.id === id))
+      (target !== 'chat' && target !== 'bot') ||
+      (id !== null &&
+        !(target === 'bot' && id === 'same-as-chats') &&
+        !isBuiltinNotificationSound(id) &&
+        (!validId(id) || !state.sounds.some((sound) => sound.id === id)))
     )
       return { ok: false, error: 'readFailed' }
     try {
-      return save({ ...state, selectedId: id })
+      return save({ ...state, [target === 'bot' ? 'botSelectedId' : 'selectedId']: id })
     } catch {
       return { ok: false, error: 'saveFailed' }
     }
@@ -140,7 +145,9 @@ export function deleteSound(id: unknown): Promise<NotificationSoundResult> {
     try {
       // Commit first: a failed disk cleanup may leave an orphan, never a broken selection.
       const result = save({
+        ...state,
         selectedId: state.selectedId === id ? null : state.selectedId,
+        botSelectedId: state.botSelectedId === id ? 'same-as-chats' : state.botSelectedId,
         sounds: state.sounds.filter((sound) => sound.id !== id)
       })
       await fs.rm(path.join(directory(), `${id}.${sound.format}`), { force: true }).catch(() => {})
@@ -151,10 +158,14 @@ export function deleteSound(id: unknown): Promise<NotificationSoundResult> {
   })
 }
 
-export async function soundAudio(id?: unknown): Promise<string | null> {
+export async function soundAudio(id?: unknown, target: unknown = 'chat'): Promise<string | null> {
   const revision = generation
   const state = getSoundLibrary()
-  const requested = id === undefined ? state.selectedId : id
+  const selection =
+    target === 'bot' && state.botSelectedId !== 'same-as-chats'
+      ? state.botSelectedId
+      : state.selectedId
+  const requested = id === undefined ? selection : id
   if (isBuiltinNotificationSound(requested)) {
     try {
       const bytes = await readBounded(
@@ -182,7 +193,7 @@ export function resetNotificationSounds(): Promise<void> {
   generation++
   return serialize(async () => {
     await fs.rm(directory(), { recursive: true, force: true })
-    save({ selectedId: null, sounds: [] })
+    save({ selectedId: null, botSelectedId: 'same-as-chats', sounds: [] })
   })
 }
 
@@ -199,11 +210,11 @@ export function registerNotificationSoundIpc(): void {
     if (!trusted(event)) throw Error('Untrusted sound request')
     return getSoundLibrary()
   })
-  ipcMain.handle(CHANNELS.notifySoundsAudio, (event, id: unknown) =>
-    trusted(event) ? soundAudio(id) : null
+  ipcMain.handle(CHANNELS.notifySoundsAudio, (event, id: unknown, target: unknown) =>
+    trusted(event) ? soundAudio(id, target) : null
   )
-  ipcMain.handle(CHANNELS.notifySoundsSelect, (event, id: unknown) =>
-    trusted(event) ? selectSound(id) : { ok: false, error: 'readFailed' }
+  ipcMain.handle(CHANNELS.notifySoundsSelect, (event, id: unknown, target: unknown) =>
+    trusted(event) ? selectSound(id, target) : { ok: false, error: 'readFailed' }
   )
   ipcMain.handle(CHANNELS.notifySoundsDelete, (event, id: unknown) =>
     trusted(event) ? deleteSound(id) : { ok: false, error: 'readFailed' }
@@ -253,6 +264,12 @@ export function getSoundLibrary(): NotificationSoundLibrary {
       : []
     return {
       sounds,
+      botSelectedId:
+        data.botSelectedId === null ||
+        isBuiltinNotificationSound(data.botSelectedId) ||
+        sounds.some((sound) => sound.id === data.botSelectedId)
+          ? data.botSelectedId
+          : 'same-as-chats',
       selectedId:
         isBuiltinNotificationSound(data.selectedId) ||
         sounds.some((sound) => sound.id === data.selectedId)
@@ -260,7 +277,7 @@ export function getSoundLibrary(): NotificationSoundLibrary {
           : null
     }
   } catch {
-    return { sounds: [], selectedId: null }
+    return { sounds: [], selectedId: null, botSelectedId: 'same-as-chats' }
   }
 }
 

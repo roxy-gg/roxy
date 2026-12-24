@@ -5,6 +5,7 @@ import { serveWorkspaceMedia } from './services/workspace-inspector'
 import { join } from 'path'
 import { optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import botNotificationIcon from '../../resources/bot-notification.png?asset'
 import macDockIcon from '../../resources/icon-mac.png?asset'
 import { registerIpc } from './ipc'
 import { getDb } from './db/database'
@@ -157,7 +158,7 @@ app.whenReady().then(() => {
   // browser service so the smoke's esbuild bundle stays happy).
   setAppIcon(icon)
   // Same icon on the toast; see the note in services/notifications.ts.
-  setToastIcon(icon)
+  setToastIcon(icon, botNotificationIcon)
   // Inject the tuned per-model + per-agent prompt text into the harness (imported
   // via `?raw` here in the Vite-built entry, so the esbuild smoke bundle never
   // sees it).

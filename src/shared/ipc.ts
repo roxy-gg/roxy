@@ -60,6 +60,8 @@ export const CHANNELS = {
   settingsSetMotion: 'settings:setMotion',
   settingsMotionChanged: 'settings:motionChanged',
   settingsSetNotifyOnComplete: 'settings:setNotifyOnComplete',
+  settingsSetNotifyBotsOnComplete: 'settings:setNotifyBotsOnComplete',
+  settingsSetBotNotificationIcon: 'settings:setBotNotificationIcon',
   settingsCompleteOnboarding: 'settings:completeOnboarding',
   settingsReset: 'settings:reset',
   // Anonymous usage tracking. Its own pair of channels rather than a field on

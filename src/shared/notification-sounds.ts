@@ -40,6 +40,8 @@ export interface NotificationSound {
 
 export interface NotificationSoundLibrary {
   selectedId: string | null
+  /** 'same-as-chats' inherits selectedId; null explicitly selects the default chime. */
+  botSelectedId: string | null
   sounds: NotificationSound[]
 }
 

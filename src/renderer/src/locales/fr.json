@@ -667,6 +667,8 @@
     "start": "Start Narrete capture"
   },
   "notifications": {
+    "botPreview": "Bot notification preview",
+    "botResponseReady": "Bot response ready.",
     "responseReady": "Réponse prête.",
     "responseReadyForSession": "Réponse prête : {{session}}"
   },
@@ -968,6 +970,11 @@
       "worktrees": "Configuration de l'arborescence de travail"
     },
     "notifications": {
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
+      "botIconTitle": "Distinct bot icon",
+      "botSoundTitle": "Bot notification sound",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "botsTitle": "Private bot chats",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",
@@ -986,12 +993,15 @@
         "sparkle": "Sparkle",
         "woodblock": "Woodblock"
       },
+      "chatsTitle": "Chats and projects",
       "completeHint": "Notifier lorsqu'une réponse est prête et que Roxy n'est pas au premier plan.",
       "completeTitle": "Réponses terminées",
+      "customize": "Customize notifications",
       "defaultSound": "Par défaut",
       "deleteSound": "Supprimer {{name}}",
       "heading": "Notifications",
       "importSound": "Importer un son",
+      "sameAsChats": "Same as chats",
       "soundErrors": {
         "duration": "Choisissez un son d'une durée comprise entre 0,1 et 5 secondes.",
         "invalidAudio": "Ce fichier n'a pas pu être décodé. Choisissez un MP3 ou un WAV PCM mono/stéréo (16/24 bits, jusqu'à 48 kHz).",
@@ -1003,6 +1013,7 @@
       "soundHint": "MP3 ou WAV, jusqu'à 5 secondes et 2 Mo.",
       "soundLimits": "MP3 ou WAV PCM (16/24 bits, jusqu'à 48 kHz), mono ou stéréo. De 0,1 à 5 secondes, jusqu'à 2 Mo chacun.",
       "soundsTitle": "Son de notification",
+      "testBotNotification": "Test bot notification",
       "testNotification": "Notification de test",
       "testSound": "Tester"
     },

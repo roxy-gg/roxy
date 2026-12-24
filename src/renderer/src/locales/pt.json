@@ -667,6 +667,8 @@
     "start": "Start Narrete capture"
   },
   "notifications": {
+    "botPreview": "Bot notification preview",
+    "botResponseReady": "Bot response ready.",
     "responseReady": "Resposta pronta.",
     "responseReadyForSession": "Resposta pronta: {{session}}"
   },
@@ -968,6 +970,11 @@
       "worktrees": "Configuração do worktree"
     },
     "notifications": {
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
+      "botIconTitle": "Distinct bot icon",
+      "botSoundTitle": "Bot notification sound",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "botsTitle": "Private bot chats",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",
@@ -986,12 +993,15 @@
         "sparkle": "Sparkle",
         "woodblock": "Woodblock"
       },
+      "chatsTitle": "Chats and projects",
       "completeHint": "Notificar quando uma resposta estiver pronta e Roxy não estiver em foco.",
       "completeTitle": "Respostas concluídas",
+      "customize": "Customize notifications",
       "defaultSound": "Padrão",
       "deleteSound": "Excluir {{name}}",
       "heading": "Notificações",
       "importSound": "Importar som",
+      "sameAsChats": "Same as chats",
       "soundErrors": {
         "duration": "Escolha um som com duração entre 0.1 e 5 segundos.",
         "invalidAudio": "Este arquivo não pôde ser decodificado. Escolha um MP3 ou um WAV PCM mono/estéreo (16/24-bit, até 48 kHz).",
@@ -1003,6 +1013,7 @@
       "soundHint": "MP3 ou WAV, até 5 segundos e 2 MiB.",
       "soundLimits": "MP3 ou PCM WAV (16/24-bit, até 48 kHz), mono ou estéreo. 0.1 a 5 segundos, até 2 MiB cada.",
       "soundsTitle": "Som de notificação",
+      "testBotNotification": "Test bot notification",
       "testNotification": "Notificação de teste",
       "testSound": "Testar"
     },

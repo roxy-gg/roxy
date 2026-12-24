@@ -33,7 +33,10 @@ export function stopNotificationSound(): void {
  *
  * Playback failures must not interrupt the turn's cleanup.
  */
-export async function playNotificationSound(id?: string | null): Promise<void> {
+export async function playNotificationSound(
+  id?: string | null,
+  target: 'chat' | 'bot' = 'chat'
+): Promise<void> {
   if (!subscribed) {
     api.notifications.onSoundsChanged(stopNotificationSound)
     subscribed = true
@@ -42,7 +45,7 @@ export async function playNotificationSound(id?: string | null): Promise<void> {
   const revision = playback
   let source = chime
   try {
-    source = (await api.notifications.soundAudio(id)) ?? chime
+    source = (await api.notifications.soundAudio(id, target)) ?? chime
   } catch {
     // Missing assets and IPC failures fall back to the bundled chime.
   }
@@ -67,13 +70,14 @@ export async function playNotificationSound(id?: string | null): Promise<void> {
 /**
  * Whether a finished turn may notify right now.
  *
- * Being focused suppresses it unconditionally: you are already looking at the
- * answer, so a chime is pure noise. `hasFocus()` rather than `document.hidden`,
- * because a window sitting visible behind the editor is still one you are not
- * watching.
+ * Project sessions retain window-wide focus suppression. Private bots can
+ * finish while you work elsewhere in Roxy; only the visible bot stays quiet.
  */
-function shouldNotify(settings: AppSettings): boolean {
-  return settings.notifyOnComplete && !document.hasFocus()
+function shouldNotify(settings: AppSettings, bot: boolean, visible: boolean): boolean {
+  return (
+    (bot ? settings.notifyBotsOnComplete : settings.notifyOnComplete) &&
+    (!document.hasFocus() || (bot && !visible))
+  )
 }
 
 /**
@@ -85,26 +89,42 @@ function shouldNotify(settings: AppSettings): boolean {
  */
 export function notifyTurnComplete(
   settings: AppSettings,
-  chat: Pick<Chat, 'id' | 'title' | 'workspacePath'>
+  chat: Pick<Chat, 'id' | 'title' | 'workspacePath' | 'kind'>,
+  visible = true
 ): void {
-  if (!shouldNotify(settings)) return
-  void showCompletionNotification(chat)
+  const bot = chat.kind === 'bot'
+  if (!shouldNotify(settings, bot, visible)) return
+  void showCompletionNotification(chat, bot ? 'bot' : 'chat', settings.botNotificationIcon)
 }
 
 /** Also used by the Settings preview, which deliberately bypasses focus suppression. */
 export async function showCompletionNotification(
-  chat?: Pick<Chat, 'id' | 'title' | 'workspacePath'>
+  chat?: Pick<Chat, 'id' | 'title' | 'workspacePath'>,
+  target: 'chat' | 'bot' = 'chat',
+  botIcon = true
 ): Promise<void> {
-  void playNotificationSound()
+  const bot = target === 'bot'
+  void playNotificationSound(undefined, target)
   // workspacePath is the project root; worktreePath would show an internal slug.
-  const project = chat?.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1) ?? ''
+  const project = bot ? '' : (chat?.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1) ?? '')
   const session = chat?.title.trim() ?? ''
-  const body =
-    project && session
+  const body = bot
+    ? i18n.t('notifications.botResponseReady')
+    : project && session
       ? i18n.t('notifications.responseReadyForSession', { session })
       : i18n.t('notifications.responseReady')
   try {
-    await api.notifications.toast('Roxy', project || session, body, chat?.id ?? '')
+    if (bot) {
+      await api.notifications.toast(
+        'Roxy',
+        session || i18n.t('notifications.botPreview'),
+        body,
+        chat?.id ?? '',
+        botIcon
+      )
+    } else {
+      await api.notifications.toast('Roxy', project || session, body, chat?.id ?? '')
+    }
   } catch (error) {
     console.warn('Failed to request completion notification:', error)
   }

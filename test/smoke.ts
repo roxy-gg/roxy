@@ -196,7 +196,8 @@ async function main(): Promise<void> {
   // Auto-workstream defaults ON and is stored only when disabled, so existing
   // installs are opted in without a migration.
   check('auto-workstream defaults on', repo.getSettings().autoWorkstream === true)
-  check('completion notifications default off', repo.getSettings().notifyOnComplete === false)
+  check('completion notifications default on', repo.getSettings().notifyOnComplete === true)
+  check('bot notifications default on', repo.getSettings().notifyBotsOnComplete === true)
   check(
     'enabling notifications returns on',
     repo.setNotifyOnComplete(true).notifyOnComplete === true
@@ -207,7 +208,9 @@ async function main(): Promise<void> {
     repo.setNotifyOnComplete(false).notifyOnComplete === false
   )
   check('completion notifications stay off', repo.getSettings().notifyOnComplete === false)
-  getDb().prepare('INSERT INTO settings(key, value) VALUES(?, ?)').run('notify_on_complete', '0')
+  getDb()
+    .prepare('INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)')
+    .run('notify_on_complete', '0')
   check('an existing notification opt-out stays off', repo.getSettings().notifyOnComplete === false)
   repo.setNotifyOnComplete(true)
   check(
@@ -215,6 +218,27 @@ async function main(): Promise<void> {
     repo.getSettings().notifyOnComplete === true
   )
   repo.setNotifyOnComplete(false)
+  check('disabling projects leaves bots enabled', repo.getSettings().notifyBotsOnComplete === true)
+  repo.setNotifyBotsOnComplete(true)
+  check(
+    'bots enable without projects',
+    repo.getSettings().notifyBotsOnComplete && !repo.getSettings().notifyOnComplete
+  )
+  repo.setNotifyOnComplete(true)
+  repo.setNotifyBotsOnComplete(false)
+  check(
+    'bots disable without projects',
+    !repo.getSettings().notifyBotsOnComplete && repo.getSettings().notifyOnComplete
+  )
+  repo.setBotNotificationIcon(false)
+  check('bot icon preference persists', repo.getSettings().botNotificationIcon === false)
+  repo.setBotNotificationIcon(true)
+  getDb().prepare("DELETE FROM settings WHERE key = 'notify_bots_on_complete'").run()
+  check('absent bot preference defaults on', repo.getSettings().notifyBotsOnComplete === true)
+  repo.setNotifyOnComplete(false)
+  check('default bot preference is independent', repo.getSettings().notifyBotsOnComplete === true)
+  repo.setNotifyBotsOnComplete(false)
+  check('explicit bot opt-out persists', repo.getSettings().notifyBotsOnComplete === false)
   check('motion defaults on', repo.getSettings().motion === 'on')
   repo.setMotion('reduced')
   check('reduced motion persists', repo.getSettings().motion === 'reduced')

@@ -653,7 +653,9 @@
   },
   "notifications": {
     "responseReady": "Response ready.",
-    "responseReadyForSession": "Response ready: {{session}}"
+    "responseReadyForSession": "Response ready: {{session}}",
+    "botResponseReady": "Bot response ready.",
+    "botPreview": "Bot notification preview"
   },
   "onboarding": {
     "backToSettings": "Back to Settings",
@@ -911,12 +913,21 @@
     "notifications": {
       "heading": "Notifications",
       "completeTitle": "Response completions",
+      "chatsTitle": "Chats and projects",
+      "customize": "Customize notifications",
       "completeHint": "Notify when a response is ready and Roxy isn't focused.",
       "testNotification": "Test notification",
       "testSound": "Test",
       "soundsTitle": "Notification sound",
       "soundHint": "MP3 or WAV, up to 5 seconds and 2 MiB.",
       "defaultSound": "Default",
+      "botsTitle": "Private bot chats",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "sameAsChats": "Same as chats",
+      "botSoundTitle": "Bot notification sound",
+      "testBotNotification": "Test bot notification",
+      "botIconTitle": "Distinct bot icon",
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",

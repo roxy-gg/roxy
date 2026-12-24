@@ -667,6 +667,8 @@
     "start": "Start Narrete capture"
   },
   "notifications": {
+    "botPreview": "Bot notification preview",
+    "botResponseReady": "Bot response ready.",
     "responseReady": "响应就绪。",
     "responseReadyForSession": "响应就绪：{{session}}"
   },
@@ -968,6 +970,11 @@
       "worktrees": "工作树配置"
     },
     "notifications": {
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
+      "botIconTitle": "Distinct bot icon",
+      "botSoundTitle": "Bot notification sound",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "botsTitle": "Private bot chats",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",
@@ -986,12 +993,15 @@
         "sparkle": "Sparkle",
         "woodblock": "Woodblock"
       },
+      "chatsTitle": "Chats and projects",
       "completeHint": "当响应准备就绪且 Roxy 未聚焦时通知。",
       "completeTitle": "回复完成",
+      "customize": "Customize notifications",
       "defaultSound": "默认",
       "deleteSound": "删除 {{name}}",
       "heading": "通知",
       "importSound": "导入声音",
+      "sameAsChats": "Same as chats",
       "soundErrors": {
         "duration": "选择长度在 0.1 到 5 秒之间的声音。",
         "invalidAudio": "此文件无法解码。请选择 MP3 或单声道/立体声 PCM WAV（16/24 位，最高 48 kHz）。",
@@ -1003,6 +1013,7 @@
       "soundHint": "MP3 或 WAV 格式，最长 5 秒，最大 2 MiB。",
       "soundLimits": "MP3 或 PCM WAV（16/24 位，最高 48 kHz），单声道或立体声。0.1 到 5 秒，每个最大 2 MiB。",
       "soundsTitle": "通知声音",
+      "testBotNotification": "Test bot notification",
       "testNotification": "测试通知",
       "testSound": "测试"
     },
