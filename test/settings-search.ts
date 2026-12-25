@@ -33,6 +33,9 @@ async function main(): Promise<void> {
   assert.equal(search('new worktree command')[0].entry.target, 'settings-worktree-setup')
   assert.equal(search('worktree location')[0].entry.target, 'settings-worktree-root')
   assert.equal(search('browser password')[0].entry.title, 'proxy.title')
+  assert.equal(search('MCP')[0].entry.section, 'mcp')
+  assert.equal(search('MCP Tunnel')[0].entry.section, 'mcp-tunnel')
+  assert.equal(search('start tunnel')[0].entry.section, 'mcp-tunnel')
   assert(
     search('notification').some(({ entry }) => entry.title === 'settings.notifications.soundsTitle')
   )

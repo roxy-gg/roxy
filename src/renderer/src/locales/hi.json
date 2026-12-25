@@ -615,6 +615,24 @@
     "subtitle": "Roxy क्या कर सकती है, इसका विस्तार करने के लिए बाहरी मॉडल कॉन्टेक्स्ट प्रोटोकॉल टूल सर्वर (फाइलसिस्टम, GitHub, डेटाबेस, ब्राउज़र, …) कनेक्ट करें। किसी भी सर्वर के रॉ JSON को { } बटन से डीबग करने के लिए संपादित करें। सर्वर एक वर्कस्पेस .roxy/mcp.json से भी पढ़े जाते हैं, और एजेंट उन्हें mcp टूल के साथ स्वयं जोड़ सकता है।",
     "title": "MCP सर्वर"
   },
+  "mcpTunnel": {
+    "access": "Starting enables remote control until you stop it. Anyone with the URL and token can read private chats and run prompts that change files or spend credits. The relay sees requests and replies.",
+    "copyFailed": "Could not copy. Focus Roxy and try again.",
+    "copyToken": "Copy token",
+    "copyUrl": "Copy URL",
+    "heading": "MCP Tunnel",
+    "live": "Live",
+    "reconnecting": "Reconnecting...",
+    "revoke": "Stop Tunnel revokes the URL and token. Work already queued can continue.",
+    "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
+    "start": "Start Tunnel",
+    "startFailed": "Could not start the tunnel. Check the relay and secure storage settings.",
+    "starting": "Connecting...",
+    "stop": "Stop Tunnel",
+    "storageError": "The saved tunnel is offline. Check your keychain and relay settings, or use Stop Tunnel to remove the saved connection.",
+    "temporary": "This preview or device cannot save the tunnel across app restarts.",
+    "unknown": "Could not verify tunnel status. Try again or quit Roxy to disconnect."
+  },
   "models": {
     "accountDisconnected": "इस सत्र का प्रदाता खाता डिस्कनेक्ट हो गया है। फिर से भेजने से पहले मॉडल पिकर में एक खाता चुनें।",
     "accountUnavailable": "{{provider}} से कोई मॉडल उपलब्ध नहीं है। पुनः प्रयास करें, या सेटिंग्स में इस खाते का कनेक्शन जांचें।",

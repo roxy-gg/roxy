@@ -831,6 +831,7 @@ async function run() {
       'Motion',
       'Skills',
       'MCP',
+      'MCP Tunnel',
       'Reverse Engineering Tools',
       'Cheat Engineering Tools',
       'Backup & restore',
@@ -1167,6 +1168,7 @@ async function run() {
       'motion',
       'skills',
       'mcp',
+      'mcp-tunnel',
       'backup',
       'accounts',
       'browser',
@@ -1238,6 +1240,12 @@ async function run() {
     `[...document.querySelectorAll('#settings-mcp-panel button')].find(b => b.textContent.trim() === 'Add MCP server').click()`
   )
   await setInput('#settings-mcp-panel input', 'draft-server')
+  await click('#settings-mcp-tunnel')
+  assert.ok(
+    await evaluate(`return document.querySelector('#settings-mcp-tunnel-heading').checkVisibility()
+      && !document.querySelector('#settings-mcp-panel').checkVisibility()`),
+    'MCP Tunnel has a separate page from server configuration'
+  )
   await click('#settings-browser')
   await click('#settings-skills')
   assert.equal(

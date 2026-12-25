@@ -50,6 +50,7 @@ import { prefersReducedMotion } from '../lib/motion'
 import Themes from './Themes'
 import Skills from './Skills'
 import Mcp from './Mcp'
+import { McpTunnel } from '../components/McpTunnel'
 
 /** The section heading repeated down the page. */
 const SECTION_HEADING = 'mb-3 text-xs font-semibold uppercase tracking-wide text-text-subtle'
@@ -517,6 +518,14 @@ export default function Settings(): JSX.Element {
           hidden={panel !== 'mcp'}
         >
           {(visited.has('mcp') || panel === 'mcp') && <Mcp active={panel === 'mcp'} />}
+        </div>
+        <div
+          id="settings-mcp-tunnel-panel"
+          role="region"
+          aria-labelledby="settings-mcp-tunnel"
+          hidden={panel !== 'mcp-tunnel'}
+        >
+          {(visited.has('mcp-tunnel') || panel === 'mcp-tunnel') && <McpTunnel />}
         </div>
         <div
           id="settings-engineering-panel"

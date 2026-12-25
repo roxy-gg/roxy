@@ -615,6 +615,24 @@
     "subtitle": "قم بتوصيل خوادم أدوات بروتوكول سياق النموذج (MCP) الخارجية (نظام الملفات، GitHub، قواعد البيانات، المتصفحات، ...) لتوسيع ما يمكن لـ Roxy فعله. قم بتحرير JSON الخام لأي خادم باستخدام زر { } لتصحيحه. تُقرأ الخوادم أيضًا من مساحة عمل .roxy/mcp.json، ويمكن للوكيل إضافتها بنفسه باستخدام أداة mcp.",
     "title": "خوادم MCP"
   },
+  "mcpTunnel": {
+    "access": "Starting enables remote control until you stop it. Anyone with the URL and token can read private chats and run prompts that change files or spend credits. The relay sees requests and replies.",
+    "copyFailed": "Could not copy. Focus Roxy and try again.",
+    "copyToken": "Copy token",
+    "copyUrl": "Copy URL",
+    "heading": "MCP Tunnel",
+    "live": "Live",
+    "reconnecting": "Reconnecting...",
+    "revoke": "Stop Tunnel revokes the URL and token. Work already queued can continue.",
+    "setup": "Choose Streamable HTTP in your client and paste the URL. Use the token for Bearer authentication, never in the URL.",
+    "start": "Start Tunnel",
+    "startFailed": "Could not start the tunnel. Check the relay and secure storage settings.",
+    "starting": "Connecting...",
+    "stop": "Stop Tunnel",
+    "storageError": "The saved tunnel is offline. Check your keychain and relay settings, or use Stop Tunnel to remove the saved connection.",
+    "temporary": "This preview or device cannot save the tunnel across app restarts.",
+    "unknown": "Could not verify tunnel status. Try again or quit Roxy to disconnect."
+  },
   "models": {
     "accountDisconnected": "حساب المزود لهذه الجلسة غير متصل. اختر حسابًا في منتقي النموذج قبل الإرسال مرة أخرى.",
     "accountUnavailable": "لا توجد نماذج متاحة من {{provider}}. أعد المحاولة، أو تحقق من اتصال هذا الحساب في الإعدادات.",

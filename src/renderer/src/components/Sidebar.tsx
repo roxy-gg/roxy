@@ -29,6 +29,7 @@ import { sidebarGitDot, type SidebarGitDotState } from '@shared/forge'
 import { statusKeyForSession } from '@shared/workstream'
 import { repoCountBadge } from '@shared/repos'
 import { useRoxyStore } from '../lib/store'
+import { api } from '../lib/api'
 import { cn } from '../lib/cn'
 import { ContextMenuRow, ContextMenuSurface, CONTEXT_MENU_PAD, CONTEXT_ROW_H } from './ContextMenu'
 import { BotsSection } from './BotsSection'
@@ -166,6 +167,29 @@ export function Sidebar(): JSX.Element {
   // The open right-click menu: which session, and where the cursor was.
   const [contextMenu, setContextMenu] = useState<{ chat: Chat; x: number; y: number } | null>(null)
   const remotePhase = useRoxyStore((s) => s.remote.phase)
+  const tunnel = useRoxyStore((s) => s.mcpTunnel)
+  // The sidebar stays mounted behind Settings. Keep sharing visible after leaving the panel.
+  useEffect(() => {
+    let current = true
+    const unsubscribe = api.mcpTunnel.onState((mcpTunnel) => {
+      current = false
+      useRoxyStore.setState({ mcpTunnel })
+    })
+    api.mcpTunnel
+      .status()
+      .then((mcpTunnel) => {
+        if (current) useRoxyStore.setState({ mcpTunnel })
+      })
+      .catch(() => {
+        if (current) useRoxyStore.setState({ mcpTunnel: { phase: 'error' } })
+      })
+    return () => {
+      current = false
+      unsubscribe()
+    }
+  }, [])
+  const tunnelLive = tunnel && 'url' in tunnel
+  const tunnelColor = tunnel?.phase === 'online' ? 'bg-success' : 'bg-warning'
   // Green only when truly live; amber while spinning up or reconnecting.
   const remoteDot: 'green' | 'amber' | null =
     remotePhase === 'live'
@@ -502,11 +526,16 @@ export function Sidebar(): JSX.Element {
         <BotsSection rail />
         <div className="mb-3 mt-auto flex flex-col items-center gap-1">
           <button
-            onClick={() => navigate('/settings')}
-            title={t('sidebar.settings')}
+            onClick={() => navigate(tunnelLive ? '/settings/mcp-tunnel' : '/settings')}
+            title={t(tunnelLive ? 'mcpTunnel.heading' : 'sidebar.settings')}
             className="relative press-scale flex h-8 w-8 items-center justify-center sq sq-lg rounded-lg text-text-muted hover:bg-white/5 hover:text-text"
           >
             <SettingsIcon className="h-4 w-4" />
+            {tunnelLive && (
+              <span
+                className={cn('absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full', tunnelColor)}
+              />
+            )}
             {remoteDot && (
               <span
                 className={cn(
@@ -940,6 +969,21 @@ export function Sidebar(): JSX.Element {
       )}
 
       <div className="border-t border-border px-3 py-2">
+        {tunnelLive && (
+          <SidebarNavItem className="w-full" onClick={() => navigate('/settings/mcp-tunnel')}>
+            <span className={cn('mx-1 h-2 w-2 shrink-0 rounded-full', tunnelColor)} />
+            <span className="flex-1">{t('mcpTunnel.heading')}</span>
+            <span className="text-xs text-text-muted">
+              {t(
+                tunnel.phase === 'online'
+                  ? 'mcpTunnel.live'
+                  : tunnel.phase === 'starting'
+                    ? 'mcpTunnel.starting'
+                    : 'mcpTunnel.reconnecting'
+              )}
+            </span>
+          </SidebarNavItem>
+        )}
         <SidebarNavItem className="w-full" onClick={() => navigate('/settings')}>
           <SettingsIcon aria-hidden="true" className="h-4 w-4 shrink-0 opacity-80" />
           <span className="flex-1">{t('sidebar.settings')}</span>

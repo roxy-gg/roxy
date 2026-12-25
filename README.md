@@ -90,6 +90,73 @@ npm install
 npm run dev
 ```
 
+## MCP Tunnel
+
+Open **Settings > Add-ons > MCP Tunnel** and click **Start Tunnel**. Add the copied URL as a
+Streamable HTTP server in your MCP client. Select bearer authentication and use
+**Copy token** for the secret. For clients with custom headers, use
+`Authorization: Bearer <token>`. Never put it in the URL or a prompt. OAuth-only
+connectors and legacy SSE clients are not supported.
+
+Starting grants remote control. Tools for reading all projects and private bot chats include `project_list`,
+`repo_search`, `repo_list`, `repo_status`, `session_list`, `bot_list`, `queue_list`
+and `chat_read`. Chat text and queued prompts
+may contain sensitive information. Only share with a trusted client. The relay
+terminates TLS and processes requests and replies; this is not end-to-end encryption.
+
+The same connection immediately enables `session_create`,
+`session_rename`, `bot_create`, `chat_send`, `chat_queue`, `queue_manage` and
+`chat_stop`. Treat this as granting
+access to your machine: prompts run with the target agent's permissions and can
+use paid services. Pass a session ID or a bot's `chatId` to `chat_send`, then poll
+`chat_read` for progress. Sending resumes a paused queue. A timeout does not mean
+a prompt failed; check before retrying.
+
+For example, ask a connected client: "Start a session in Security UX to fix the
+empty search state. Queue a follow-up to run the tests, then summarize the changes."
+
+1. `repo_search` finds registered projects and direct repository children of
+   multi-repo folders. `session_create` accepts a unique case-insensitive folder
+   name or exact path, an optional title and an optional initial prompt. Ambiguous
+   names require a path. A selected child becomes its own sidebar project.
+2. Pass the returned `chatId` to `chat_queue` with `prompts` in order (1-10 per
+   call). Work starts when idle. `notBefore` can delay a batch until a Unix
+   timestamp in milliseconds. A delayed user prompt also holds later user prompts.
+3. `queue_list` shows IDs, previews and wait reasons. `queue_manage` can `edit`
+   or `cancel` a waiting user prompt by `queueId`, or `resume` a stopped queue.
+   Unlike `chat_send`, `chat_queue` respects a pause. Each prompt is a separate
+   turn, not conditional on success of the previous one. Use `chat_read` for replies.
+
+There is no expiry. The desktop reconnects after network interruptions and relay
+restarts. While Roxy is closed or asleep, requests cannot reach it. On a stable
+relay with OS secure storage, reopening Roxy restores the same URL and token.
+Temporary Cloudflare previews and devices without secure storage keep credentials
+in memory only. Credentials are never restored to a different relay origin.
+**Stop Tunnel** cancels retries, disconnects and deletes saved credentials. Already
+accepted work can continue. Starting again issues a new URL and token.
+No local port or separate tunnel program is needed. The default relay is
+`https://roxy.gg`; set `ROXY_MCP_RELAY` to a trusted HTTPS origin (no path)
+or a loopback development server to override MCP without rerouting phone sharing.
+
+### Public preview before deployment
+
+Install dependencies in both repositories (`ROXY_GG_DIR` defaults to `../roxy.gg`),
+run `npm run build` in Roxy, and make `cloudflared` available on PATH or set
+`CLOUDFLARED_BIN` to its executable. Quit other copies using the same Roxy profile
+before launching the interactive preview.
+
+- `npm run mcp:preview` starts an MCP-only loopback listener on port 3118, creates
+  a temporary Cloudflare Quick Tunnel, waits for public DNS and launches the built
+  desktop. Use **Settings > Add-ons > MCP Tunnel > Start Tunnel** to share. Stop revokes desktop
+  access; quit the app to close the preview relay. Cloudflare terminates TLS.
+  Quick Tunnels are for testing, not a stable production URL.
+- `npm run smoke:mcp-tunnel` tests the full path on loopback by default. Set
+  `ROXY_TEST_MCP_RELAY` to a trusted deployed HTTPS origin to test that relay.
+- `npm run smoke:mcp-public` runs the same test through a fresh Cloudflare URL.
+  `npm run smoke:mcp-public-ui` tests the built app's buttons over that public path.
+  Both use temporary profiles, not the user's database. The agent test stubs the
+  model response; no real model key or paid request is needed.
+
 ## Useful scripts
 
 | Script                | Description                                   |

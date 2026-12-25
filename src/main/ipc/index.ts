@@ -146,6 +146,7 @@ import {
   trackFeature
 } from '../services/track'
 import * as remote from '../services/remote'
+import { tunnelStatus, startTunnel, stopTunnel, copyTunnelToken } from '../services/mcp-tunnel'
 import { buildExport, applyImport } from '../services/portable'
 import { promises as fsp } from 'node:fs'
 import { BUNDLE_FILENAME } from '../../shared/portable'
@@ -316,6 +317,7 @@ export function registerIpc(): void {
   ipcMain.handle(CHANNELS.settingsDefaultWorktreeRoot, () => git.defaultWorktreeRoot())
   ipcMain.handle(CHANNELS.settingsCompleteOnboarding, () => repo.completeOnboarding())
   ipcMain.handle(CHANNELS.settingsReset, async () => {
+    stopTunnel()
     await resetNotificationSounds()
     await resetVoice()
     await resetEngineeringTools()
@@ -1933,6 +1935,26 @@ export function registerIpc(): void {
 
   ipcMain.handle(CHANNELS.forgeSetHostKind, (_e, host: string, kind: ForgeKind | null) => {
     forge.setHostKind(host, kind)
+  })
+  // ---- remote MCP access ----
+  const requireRenderer = (event: Electron.IpcMainInvokeEvent): void => {
+    if (!trustedWallpaper(event)) throw new Error('Untrusted renderer')
+  }
+  ipcMain.handle(CHANNELS.tunnelStart, (event) => {
+    requireRenderer(event)
+    return startTunnel()
+  })
+  ipcMain.handle(CHANNELS.tunnelStatus, (event) => {
+    requireRenderer(event)
+    return tunnelStatus()
+  })
+  ipcMain.handle(CHANNELS.tunnelStop, (event) => {
+    requireRenderer(event)
+    return stopTunnel()
+  })
+  ipcMain.handle(CHANNELS.tunnelCopy, (event) => {
+    requireRenderer(event)
+    copyTunnelToken()
   })
   // ---- remote (Remote Workspace: share a session to a phone via roxy.gg) ----
   ipcMain.handle(CHANNELS.remoteStart, (_e, input: RemoteStartInput) => remote.start(input))

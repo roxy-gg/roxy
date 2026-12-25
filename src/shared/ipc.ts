@@ -124,6 +124,11 @@ export const CHANNELS = {
   integrationsSetEnabled: 'integrations:setEnabled',
 
   mcpList: 'mcp:list',
+  tunnelStatus: 'mcpTunnel:status',
+  tunnelStart: 'mcpTunnel:start',
+  tunnelStop: 'mcpTunnel:stop',
+  tunnelCopy: 'mcpTunnel:copyToken',
+  tunnelState: 'mcpTunnel:state',
   mcpUpsert: 'mcp:upsert',
   mcpRemove: 'mcp:remove',
   mcpSetEnabled: 'mcp:setEnabled',
