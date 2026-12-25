@@ -28,7 +28,7 @@ for (const platform of ['darwin', 'win32', 'linux']) {
       this.destroyed = false
       this.minimized = false
       this.calls = []
-      this.webContents = { setWindowOpenHandler() {} }
+      this.webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} })
       windows.push(this)
     }
     isDestroyed() {
