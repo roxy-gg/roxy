@@ -794,6 +794,8 @@
     "start": "Start Narrete capture"
   },
   "notifications": {
+    "botPreview": "Bot notification preview",
+    "botResponseReady": "Bot response ready.",
     "responseReady": "الاستجابة جاهزة.",
     "responseReadyForSession": "الاستجابة جاهزة: {{session}}"
   },
@@ -1095,6 +1097,11 @@
       "worktrees": "تكوين Worktree"
     },
     "notifications": {
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
+      "botIconTitle": "Distinct bot icon",
+      "botSoundTitle": "Bot notification sound",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "botsTitle": "Private bot chats",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",
@@ -1113,12 +1120,15 @@
         "sparkle": "Sparkle",
         "woodblock": "Woodblock"
       },
+      "chatsTitle": "Chats and projects",
       "completeHint": "إشعار عند جاهزية الاستجابة وعدم تركيز Roxy.",
       "completeTitle": "اكتمال الردود",
+      "customize": "Customize notifications",
       "defaultSound": "افتراضي",
       "deleteSound": "حذف {{name}}",
       "heading": "الإشعارات",
       "importSound": "استيراد صوت",
+      "sameAsChats": "Same as chats",
       "soundErrors": {
         "duration": "اختر صوتًا يتراوح طوله بين 0.1 و 5 ثوانٍ.",
         "invalidAudio": "تعذر فك تشفير هذا الملف. اختر MP3 أو PCM WAV أحادي/ستريو (16/24-بت، حتى 48 كيلو هرتز).",
@@ -1130,6 +1140,7 @@
       "soundHint": "MP3 أو WAV، حتى 5 ثوانٍ و 2 ميغابايت.",
       "soundLimits": "MP3 أو PCM WAV (16/24-بت، حتى 48 كيلو هرتز)، أحادي أو ستريو. من 0.1 إلى 5 ثوانٍ، حتى 2 ميغابايت لكل ملف.",
       "soundsTitle": "صوت الإشعار",
+      "testBotNotification": "Test bot notification",
       "testNotification": "إشعار تجريبي",
       "testSound": "اختبار"
     },

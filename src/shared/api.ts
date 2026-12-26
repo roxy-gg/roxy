@@ -780,7 +780,7 @@ export type RemoteDelta =
       botUsername?: string
     }
 
-export type AutomationDelta = RemoteDelta & { sequence: number }
+export type AutomationDelta = RemoteDelta & { sequence: number; stopped?: boolean }
 
 /** Outcome of exporting the portable config bundle (skills + MCP servers). */
 export interface ConfigExportResult {
@@ -900,6 +900,8 @@ export interface RoxyApi {
     setBranchPrefix(prefix: string): Promise<AppSettings>
     /** Notify when a turn finishes: chime + OS toast, or nothing. */
     setNotifyOnComplete(enabled: boolean): Promise<AppSettings>
+    setNotifyBotsOnComplete(enabled: boolean): Promise<AppSettings>
+    setBotNotificationIcon(enabled: boolean): Promise<AppSettings>
     setNarreteEnabled(enabled: boolean): Promise<AppSettings>
     /** Only changes where future worktrees are created; never moves existing ones. */
     setWorktreeRoot(dir: string | null): Promise<SetWorktreeRootResult>
@@ -922,17 +924,23 @@ export interface RoxyApi {
   notifications: {
     soundLibrary(): Promise<NotificationSoundLibrary>
     importSound(): Promise<NotificationSoundResult>
-    selectSound(id: string | null): Promise<NotificationSoundResult>
+    selectSound(id: string | null, target?: 'chat' | 'bot'): Promise<NotificationSoundResult>
     deleteSound(id: string): Promise<NotificationSoundResult>
     /** Omit id for the saved selection; null explicitly requests the bundled sound. */
-    soundAudio(id?: string | null): Promise<string | null>
+    soundAudio(id?: string | null, target?: 'chat' | 'bot'): Promise<string | null>
     onSoundsChanged(callback: (state: NotificationSoundLibrary) => void): () => void
     /**
      * Post a native OS toast for session `chatId`. All strings arrive already
      * translated: main has no i18next instance, so the renderer resolves them
      * before calling.
      */
-    toast(title: string, subtitle: string, body: string, chatId: string): Promise<void>
+    toast(
+      title: string,
+      subtitle: string,
+      body: string,
+      chatId: string,
+      botIcon?: boolean
+    ): Promise<void>
     /** Collect a click that reopened the window, before selecting the initial chat. */
     takePendingActivation(): Promise<string | null>
     /**

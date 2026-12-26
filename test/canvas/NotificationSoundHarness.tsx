@@ -12,7 +12,7 @@ await applyLanguage('en')
 useRoxyStore.setState({ settings: await api.settings.getAll() })
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <main className="mx-auto max-w-3xl p-4">
+    <main className="mx-auto h-full max-w-3xl overflow-y-auto p-4">
       <NotificationSettings />
     </main>
   </StrictMode>

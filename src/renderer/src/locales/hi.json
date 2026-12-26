@@ -794,6 +794,8 @@
     "start": "Start Narrete capture"
   },
   "notifications": {
+    "botPreview": "Bot notification preview",
+    "botResponseReady": "Bot response ready.",
     "responseReady": "प्रतिक्रिया तैयार है।",
     "responseReadyForSession": "प्रतिक्रिया तैयार है: {{session}}"
   },
@@ -1095,6 +1097,11 @@
       "worktrees": "वर्कट्री कॉन्फ़िगरेशन"
     },
     "notifications": {
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
+      "botIconTitle": "Distinct bot icon",
+      "botSoundTitle": "Bot notification sound",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "botsTitle": "Private bot chats",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",
@@ -1113,12 +1120,15 @@
         "sparkle": "Sparkle",
         "woodblock": "Woodblock"
       },
+      "chatsTitle": "Chats and projects",
       "completeHint": "जब कोई प्रतिक्रिया तैयार हो और Roxy फ़ोकस में न हो, तो सूचित करें।",
       "completeTitle": "प्रतिक्रिया पूर्ण होना",
+      "customize": "Customize notifications",
       "defaultSound": "डिफ़ॉल्ट",
       "deleteSound": "{{name}} हटाएँ",
       "heading": "सूचनाएं",
       "importSound": "ध्वनि आयात करें",
+      "sameAsChats": "Same as chats",
       "soundErrors": {
         "duration": "0.1 और 5 सेकंड लंबी ध्वनि चुनें।",
         "invalidAudio": "इस फ़ाइल को डीकोड नहीं किया जा सका। एक MP3 या मोनो/स्टीरियो PCM WAV (16/24-बिट, 48 kHz तक) चुनें।",
@@ -1130,6 +1140,7 @@
       "soundHint": "MP3 या WAV, 5 सेकंड और 2 MiB तक।",
       "soundLimits": "MP3 या PCM WAV (16/24-बिट, 48 kHz तक), मोनो या स्टीरियो। 0.1 से 5 सेकंड, प्रत्येक 2 MiB तक।",
       "soundsTitle": "अधिसूचना ध्वनि",
+      "testBotNotification": "Test bot notification",
       "testNotification": "परीक्षण सूचना",
       "testSound": "परीक्षण करें"
     },

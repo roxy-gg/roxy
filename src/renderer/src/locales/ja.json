@@ -794,6 +794,8 @@
     "start": "Start Narrete capture"
   },
   "notifications": {
+    "botPreview": "Bot notification preview",
+    "botResponseReady": "Bot response ready.",
     "responseReady": "応答準備完了。",
     "responseReadyForSession": "応答準備完了: {{session}}"
   },
@@ -1095,6 +1097,11 @@
       "worktrees": "ワークツリー設定"
     },
     "notifications": {
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
+      "botIconTitle": "Distinct bot icon",
+      "botSoundTitle": "Bot notification sound",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "botsTitle": "Private bot chats",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",
@@ -1113,12 +1120,15 @@
         "sparkle": "Sparkle",
         "woodblock": "Woodblock"
       },
+      "chatsTitle": "Chats and projects",
       "completeHint": "Roxyがフォーカスされていないときに、応答の準備ができたことを通知します。",
       "completeTitle": "応答の完了",
+      "customize": "Customize notifications",
       "defaultSound": "デフォルト",
       "deleteSound": "{{name}}を削除",
       "heading": "通知",
       "importSound": "サウンドをインポート",
+      "sameAsChats": "Same as chats",
       "soundErrors": {
         "duration": "0.1〜5秒の長さのサウンドを選択してください。",
         "invalidAudio": "このファイルはデコードできませんでした。MP3またはモノラル/ステレオPCM WAV（16/24ビット、最大48 kHz）を選択してください。",
@@ -1130,6 +1140,7 @@
       "soundHint": "MP3またはWAV、最大5秒、2 MiBまで。",
       "soundLimits": "MP3またはPCM WAV（16/24ビット、最大48 kHz）、モノラルまたはステレオ。0.1〜5秒、各2 MiBまで。",
       "soundsTitle": "通知音",
+      "testBotNotification": "Test bot notification",
       "testNotification": "テスト通知",
       "testSound": "テスト"
     },

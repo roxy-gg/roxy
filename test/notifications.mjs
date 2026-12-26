@@ -19,6 +19,7 @@ const catalog = JSON.parse(
   readFileSync(new URL('../src/renderer/src/locales/default.json', import.meta.url), 'utf8')
 )
 const calls = []
+const audioRequests = []
 let focused = false
 const renderer = load('../src/renderer/src/lib/notify.ts', {
   chime: 'chime.wav',
@@ -37,7 +38,10 @@ const renderer = load('../src/renderer/src/lib/notify.ts', {
   },
   api: {
     notifications: {
-      soundAudio: async () => null,
+      soundAudio: async (...args) => {
+        audioRequests.push(args)
+        return null
+      },
       onSoundsChanged: () => () => {},
       toast: async (...args) => {
         calls.push(args)
@@ -65,6 +69,38 @@ await renderer.showCompletionNotification({ ...chat, workspacePath: null })
 assert.deepEqual(calls.pop(), ['Roxy', 'Fix login', 'Response ready.', 'finished'])
 await renderer.showCompletionNotification()
 assert.deepEqual(calls.pop(), ['Roxy', '', 'Response ready.', ''])
+
+const botChat = { ...chat, kind: 'bot', title: '@helper', workspacePath: null }
+const botSettings = {
+  notifyOnComplete: false,
+  notifyBotsOnComplete: true,
+  botNotificationIcon: true
+}
+renderer.notifyTurnComplete(botSettings, botChat, false)
+assert.deepEqual(
+  calls.pop(),
+  ['Roxy', '@helper', 'Bot response ready.', 'finished', true],
+  'background bot notifies with projects disabled even while Roxy is focused'
+)
+assert.deepEqual(audioRequests.pop(), [undefined, 'bot'])
+renderer.notifyTurnComplete(botSettings, botChat, true)
+renderer.notifyTurnComplete({ ...botSettings, notifyBotsOnComplete: false }, botChat, false)
+renderer.notifyTurnComplete(
+  { ...botSettings, notifyOnComplete: true },
+  { ...chat, kind: 'main' },
+  false
+)
+assert.equal(calls.length, 0, 'visible bots, disabled bots and focused projects stay silent')
+focused = false
+renderer.notifyTurnComplete({ ...botSettings, botNotificationIcon: false }, botChat, true)
+assert.equal(calls.pop()[4], false, 'bot image is optional')
+renderer.notifyTurnComplete(
+  { ...botSettings, notifyOnComplete: true, notifyBotsOnComplete: false },
+  chat
+)
+assert.equal(calls.pop()[3], 'finished', 'disabling bots does not disable projects')
+await renderer.showCompletionNotification(undefined, 'bot')
+assert.deepEqual(calls.pop(), ['Roxy', 'Bot notification preview', 'Bot response ready.', '', true])
 
 for (const platform of ['darwin', 'win32', 'linux']) {
   let notification
@@ -152,6 +188,15 @@ for (const platform of ['darwin', 'win32', 'linux']) {
   } else {
     assert.equal(notification.options.toastXml, undefined)
   }
+  native.setToastIcon('C:\\Roxy\\icon.png', 'C:\\Roxy\\bot.png')
+  native.showTurnToast('Roxy', '@helper', 'Bot response ready.', 'bot-chat', true)
+  assert.equal(notification.options.icon, icon, 'bot image is also an attachment on macOS')
+  if (platform === 'win32') assert.ok(notification.options.toastXml.includes('/bot.png'))
+  notification.events.click()
+  assert.deepEqual(activated.pop(), ['activated', 'bot-chat'])
+  native.showTurnToast('Roxy', '@helper', 'Bot response ready.', 'finished', false)
+  if (platform === 'darwin') assert.equal(notification.options.icon, undefined)
+  if (platform === 'win32') assert.ok(notification.options.toastXml.includes('/icon.png'))
   closed()
   notification.events.click()
   assert.equal(opened, 1)
@@ -298,13 +343,18 @@ const decisionCode = transformSync(
 const flush = async () => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0))
 }
-function decisions({ queue = [], settings = { notifyOnComplete: true }, stopChats = {} } = {}) {
+function decisions({
+  queue = [],
+  settings = { notifyOnComplete: true },
+  stopChats = {},
+  kind = 'main'
+} = {}) {
   const notified = []
   const warnings = []
   const h = { queue, onQueueList: null }
   let state = {
     settings,
-    chats: [{ id: 'c1', kind: 'main' }],
+    chats: [{ id: 'c1', kind }],
     stopChats: { ...stopChats },
     sendingChats: {},
     runningAutomation: {},
@@ -353,8 +403,8 @@ function decisions({ queue = [], settings = { notifyOnComplete: true }, stopChat
     nextQueueItem,
     isClaimedQueueItem
   )
-  const turn = (turnState) =>
-    fns.applyAutomationDelta({ sessionId: 'c1', kind: 'turn', state: turnState })
+  const turn = (turnState, stopped = false) =>
+    fns.applyAutomationDelta({ sessionId: 'c1', kind: 'turn', state: turnState, stopped })
   return { ...fns, h, turn, notified, warnings, state: () => state }
 }
 const pending = { state: 'pending', notBefore: 0 }
@@ -413,11 +463,19 @@ for (const state of ['starting', 'running']) {
 {
   const d = decisions({ queue: [{ state: 'failed', error: 'Stopped.' }] })
   d.turn('running')
-  d.turn('idle')
+  d.turn('idle', true)
   await flush()
   assert.equal(d.notified.length, 0, 'a turn stopped in main (phone, bot tool) stays silent')
   await d.notifyIfSessionIdle('c1')
   assert.deepEqual(d.notified, ['c1'], 'a stale stopped item does not silence a direct send')
+  d.turn('running')
+  d.turn('idle')
+  await flush()
+  assert.deepEqual(
+    d.notified,
+    ['c1', 'c1'],
+    'a stale stopped item does not silence a later automated turn'
+  )
 }
 {
   const d = decisions()
@@ -478,6 +536,45 @@ for (const state of ['starting', 'running']) {
   await flush()
   assert.equal(d.notified.length, 0, 'an unreadable queue does not notify')
   assert.equal(d.warnings.length, 1, 'an unreadable queue is logged')
+}
+
+for (const [label, queue, enabled, expected] of [
+  ['idle bot', [], true, 1],
+  ['disabled bot', [], false, 0],
+  ['queued bot', [pending], true, 0],
+  ['claimed bot', [{ state: 'starting' }], true, 0],
+  ['bot with old stopped item', [{ state: 'failed', error: 'Stopped.' }], true, 1]
+]) {
+  const d = decisions({
+    kind: 'bot',
+    queue,
+    settings: { notifyOnComplete: false, notifyBotsOnComplete: enabled }
+  })
+  d.turn('running')
+  d.turn('idle')
+  await flush()
+  assert.equal(d.notified.length, expected, label)
+}
+{
+  const d = decisions({
+    kind: 'bot',
+    settings: { notifyOnComplete: false, notifyBotsOnComplete: true }
+  })
+  d.turn('running')
+  d.turn('idle', true)
+  await flush()
+  assert.equal(d.notified.length, 0, 'a bot stopped remotely stays silent')
+}
+{
+  const settings = { notifyOnComplete: false, notifyBotsOnComplete: true }
+  const d = decisions({ kind: 'bot', settings })
+  d.h.onQueueList = () => {
+    settings.notifyBotsOnComplete = false
+  }
+  d.turn('running')
+  d.turn('idle')
+  await flush()
+  assert.equal(d.notified.length, 0, 'bot opt-out during the queue query is respected')
 }
 
 console.log('Notification presentation and activation checks passed')

@@ -47,8 +47,10 @@ const MAX_LIVE = 20
 
 /** Roxy's icon, injected from main so this module needs no `?asset` import. */
 let iconPath: string | undefined
-export function setToastIcon(p: string): void {
+let botIconPath: string | undefined
+export function setToastIcon(p: string, bot?: string): void {
   iconPath = p
+  botIconPath = bot
 }
 
 /**
@@ -153,9 +155,16 @@ function focusApp(): void {
  * `silent: true` always: Roxy plays its own chime, and letting the OS add its
  * default alert on top produces two noises for one event.
  */
-export function showTurnToast(title: string, subtitle: string, body: string, chatId: string): void {
+export function showTurnToast(
+  title: string,
+  subtitle: string,
+  body: string,
+  chatId: string,
+  botIcon = false
+): void {
   if (!Notification.isSupported()) return
-  const icon = iconPath ? nativeImage.createFromPath(iconPath) : undefined
+  const imagePath = botIcon && botIconPath ? botIconPath : iconPath
+  const icon = imagePath ? nativeImage.createFromPath(imagePath) : undefined
   const notification = new Notification({
     title,
     // macOS has a native subtitle; other platforms keep the project in the body.
@@ -165,17 +174,17 @@ export function showTurnToast(title: string, subtitle: string, body: string, cha
     // On macOS, `icon` sets `contentImage` (displayed as an attachment thumbnail
     // on the right side of the banner). The application icon on the left is
     // provided natively by the OS from the .app bundle (Roxy in packaged builds).
-    // Suppress `icon` on macOS so we don't display a redundant thumbnail on the right.
-    ...(!isMac && icon && !icon.isEmpty() ? { icon } : {}),
+    // Only bots opt into a distinct attachment on macOS; never repeat Roxy's icon.
+    ...((!isMac || (botIcon && botIconPath)) && icon && !icon.isEmpty() ? { icon } : {}),
     // Windows ignores `icon` for the large circular avatar, so ask for the
     // template explicitly. `ToastGeneric` + a `appLogoOverride` crop gives the
     // rounded app icon at the top-left instead of the generic placeholder.
-    ...(isWindows && iconPath
+    ...(isWindows && imagePath
       ? {
           toastXml: `<toast activationType="foreground">
   <visual>
     <binding template="ToastGeneric">
-      <image placement="appLogoOverride" hint-crop="circle" src="${esc(fileUri(iconPath))}"/>
+      <image placement="appLogoOverride" hint-crop="circle" src="${esc(fileUri(imagePath))}"/>
       <text hint-maxLines="1">${esc(title)}</text>
       ${subtitle ? `<text hint-maxLines="1">${esc(subtitle)}</text>` : ''}
       <text>${esc(body)}</text>

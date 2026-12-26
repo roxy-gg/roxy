@@ -794,6 +794,8 @@
     "start": "Start Narrete capture"
   },
   "notifications": {
+    "botPreview": "Bot notification preview",
+    "botResponseReady": "Bot response ready.",
     "responseReady": "Antwort bereit.",
     "responseReadyForSession": "Antwort bereit: {{session}}"
   },
@@ -1095,6 +1097,11 @@
       "worktrees": "Worktree-Konfiguration"
     },
     "notifications": {
+      "botIconHint": "Use a bot image instead of Roxy's notification image. On macOS it appears as a thumbnail; the app icon stays Roxy.",
+      "botIconTitle": "Distinct bot icon",
+      "botSoundTitle": "Bot notification sound",
+      "botsHint": "Notify when a bot finishes, unless you are viewing its chat. Bots replying in projects use the chat settings above.",
+      "botsTitle": "Private bot chats",
       "builtinSounds": {
         "bell": "Bell",
         "bloom": "Bloom",
@@ -1113,12 +1120,15 @@
         "sparkle": "Sparkle",
         "woodblock": "Woodblock"
       },
+      "chatsTitle": "Chats and projects",
       "completeHint": "Benachrichtigen, wenn eine Antwort bereit ist und Roxy nicht fokussiert ist.",
       "completeTitle": "Abgeschlossene Antworten",
+      "customize": "Customize notifications",
       "defaultSound": "Standard",
       "deleteSound": "{{name}} löschen",
       "heading": "Benachrichtigungen",
       "importSound": "Sound importieren",
+      "sameAsChats": "Same as chats",
       "soundErrors": {
         "duration": "Wählen Sie einen Sound zwischen 0,1 und 5 Sekunden Länge.",
         "invalidAudio": "Diese Datei konnte nicht dekodiert werden. Wählen Sie eine MP3- oder eine Mono/Stereo-PCM-WAV-Datei (16/24-Bit, bis zu 48 kHz).",
@@ -1130,6 +1140,7 @@
       "soundHint": "MP3 oder WAV, bis zu 5 Sekunden und 2 MiB.",
       "soundLimits": "MP3 oder PCM WAV (16/24-Bit, bis zu 48 kHz), Mono oder Stereo. 0,1 bis 5 Sekunden, jeweils bis zu 2 MiB.",
       "soundsTitle": "Benachrichtigungston",
+      "testBotNotification": "Test bot notification",
       "testNotification": "Testbenachrichtigung",
       "testSound": "Testen"
     },

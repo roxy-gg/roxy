@@ -130,6 +130,10 @@ const roxy: RoxyApi = {
     setBranchPrefix: (prefix) => ipcRenderer.invoke(CHANNELS.settingsSetBranchPrefix, prefix),
     setNotifyOnComplete: (enabled) =>
       ipcRenderer.invoke(CHANNELS.settingsSetNotifyOnComplete, enabled),
+    setNotifyBotsOnComplete: (enabled) =>
+      ipcRenderer.invoke(CHANNELS.settingsSetNotifyBotsOnComplete, enabled),
+    setBotNotificationIcon: (enabled) =>
+      ipcRenderer.invoke(CHANNELS.settingsSetBotNotificationIcon, enabled),
     setNarreteEnabled: (enabled) => ipcRenderer.invoke(CHANNELS.settingsSetNarreteEnabled, enabled),
     setWorktreeRoot: (dir) => ipcRenderer.invoke(CHANNELS.settingsSetWorktreeRoot, dir),
     defaultWorktreeRoot: () => ipcRenderer.invoke(CHANNELS.settingsDefaultWorktreeRoot),
@@ -149,17 +153,17 @@ const roxy: RoxyApi = {
   notifications: {
     soundLibrary: () => ipcRenderer.invoke(CHANNELS.notifySoundsGet),
     importSound: () => ipcRenderer.invoke(CHANNELS.notifySoundsImport),
-    selectSound: (id) => ipcRenderer.invoke(CHANNELS.notifySoundsSelect, id),
+    selectSound: (id, target) => ipcRenderer.invoke(CHANNELS.notifySoundsSelect, id, target),
     deleteSound: (id) => ipcRenderer.invoke(CHANNELS.notifySoundsDelete, id),
-    soundAudio: (id) => ipcRenderer.invoke(CHANNELS.notifySoundsAudio, id),
+    soundAudio: (id, target) => ipcRenderer.invoke(CHANNELS.notifySoundsAudio, id, target),
     onSoundsChanged: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, state: NotificationSoundLibrary): void =>
         callback(state)
       ipcRenderer.on(CHANNELS.notifySoundsChanged, handler)
       return () => ipcRenderer.removeListener(CHANNELS.notifySoundsChanged, handler)
     },
-    toast: (title, subtitle, body, chatId) =>
-      ipcRenderer.invoke(CHANNELS.notifyToast, title, subtitle, body, chatId),
+    toast: (title, subtitle, body, chatId, botIcon) =>
+      ipcRenderer.invoke(CHANNELS.notifyToast, title, subtitle, body, chatId, botIcon),
     takePendingActivation: () => ipcRenderer.invoke(CHANNELS.notifyTakePending),
     onActivated: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, chatId: string): void => callback(chatId)

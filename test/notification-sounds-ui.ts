@@ -8,7 +8,12 @@ import {
   registerNotificationSoundIpc,
   getSoundLibrary
 } from '../src/main/services/notification-sounds'
-import { getSettings, setNotifyOnComplete } from '../src/main/db/repo'
+import {
+  getSettings,
+  setNotifyOnComplete,
+  setNotifyBotsOnComplete,
+  setBotNotificationIcon
+} from '../src/main/db/repo'
 import { closeDb } from '../src/main/db/database'
 import { CHANNELS } from '../src/shared/ipc'
 import { BUILTIN_NOTIFICATION_SOUNDS } from '../src/shared/notification-sounds'
@@ -28,7 +33,7 @@ async function until(code: string): Promise<void> {
     await wait()
   }
   throw Error(
-    `Timed out: ${code}\n${JSON.stringify(errors)}\n${await evaluate('return document.body.innerText')}`
+    `Timed out: ${code}\n${JSON.stringify(errors)}\n${await evaluate('return document.activeElement?.outerHTML')}\n${await evaluate('return document.body.innerText')}`
   )
 }
 async function button(label: string): Promise<void> {
@@ -38,13 +43,33 @@ async function button(label: string): Promise<void> {
   await wait()
 }
 
+async function expandPreferences(): Promise<void> {
+  await until(`document.querySelector('#settings-notifications-complete')`)
+  await evaluate(`for (const id of ['settings-notifications-complete', 'settings-notifications-bots']) {
+    const button = document.getElementById(id);
+    if (button.getAttribute('aria-expanded') === 'false') button.click();
+  }`)
+}
+
+async function reload(): Promise<void> {
+  await window.reload()
+  await expandPreferences()
+}
+
+async function screenshot(name: string): Promise<void> {
+  const rect =
+    await evaluate(`const r = document.querySelector('main > div').getBoundingClientRect();
+    return { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) };`)
+  await fs.writeFile(`test/.out/${name}.png`, (await window.webContents.capturePage(rect)).toPNG())
+}
+
 async function run(): Promise<void> {
-  const base = 'http://127.0.0.1:3101'
+  const base = 'http://127.0.0.1:3119'
   const url = `${base}/notification-sounds.html`
   process.env.ELECTRON_RENDERER_URL = url
   server = await createServer({
     configFile: path.resolve('test/canvas/vite.config.mjs'),
-    server: { host: '127.0.0.1', port: 3101, strictPort: true }
+    server: { host: '127.0.0.1', port: 3119, strictPort: true }
   })
   await server.listen()
   registerNotificationSoundIpc()
@@ -52,8 +77,16 @@ async function run(): Promise<void> {
   ipcMain.handle(CHANNELS.settingsSetNotifyOnComplete, (_event, enabled) =>
     setNotifyOnComplete(enabled)
   )
+  ipcMain.handle(CHANNELS.settingsSetNotifyBotsOnComplete, (_event, enabled) =>
+    setNotifyBotsOnComplete(enabled)
+  )
+  ipcMain.handle(CHANNELS.settingsSetBotNotificationIcon, (_event, enabled) =>
+    setBotNotificationIcon(enabled)
+  )
   let toastCount = 0
-  ipcMain.handle(CHANNELS.notifyToast, () => {
+  let lastToast: unknown[] = []
+  ipcMain.handle(CHANNELS.notifyToast, (_event, ...args) => {
+    lastToast = args
     toastCount++
   })
   const source = path.join(temp, 'Demo sound.mp3')
@@ -76,8 +109,51 @@ async function run(): Promise<void> {
   await window.loadURL(url)
   await until(`document.querySelector('#notification-sound:not(:disabled)')`)
   assert.equal(
+    await evaluate(`return document.querySelector('#notification-sound-options').hidden`),
+    true,
+    'sound controls start collapsed'
+  )
+  assert.equal(
+    await evaluate(`return document.querySelector('#bot-notification-sound-options').hidden`),
+    true,
+    'bot customization starts collapsed'
+  )
+  assert.equal(await evaluate(`return document.querySelectorAll('[role=switch]').length`), 3)
+  await fs.mkdir('test/.out', { recursive: true })
+  await fs.writeFile(
+    'test/.out/notifications-compact.png',
+    (await window.webContents.capturePage()).toPNG()
+  )
+  await screenshot('notifications-pr-compact')
+  await expandPreferences()
+  await screenshot('notifications-pr-expanded')
+  await window.setContentSize(390, 800)
+  await wait()
+  await screenshot('notifications-pr-mobile')
+  await window.setContentSize(960, 800)
+  await wait()
+  assert.equal(getSettings().notifyOnComplete, true, 'chats default on')
+  assert.equal(getSettings().notifyBotsOnComplete, true, 'bots default on')
+  assert.equal(getSoundLibrary().selectedId, null, 'chats use default chime')
+  assert.equal(getSoundLibrary().botSelectedId, 'same-as-chats', 'bots inherit chat sound')
+  assert.equal(
+    await evaluate(
+      `return document.querySelectorAll('[role=switch]')[1].getAttribute('aria-checked')`
+    ),
+    'true'
+  )
+  assert.equal(
     await evaluate(`return document.querySelector('[role=switch]').getAttribute('aria-checked')`),
-    'false'
+    'true'
+  )
+  // Keep exercising sound changes and previews while both categories are disabled.
+  await evaluate(`document.querySelectorAll('[role=switch]')[0].click()`)
+  await until(
+    `document.querySelectorAll('[role=switch]')[0].getAttribute('aria-checked') === 'false'`
+  )
+  await evaluate(`document.querySelectorAll('[role=switch]')[1].click()`)
+  await until(
+    `document.querySelectorAll('[role=switch]')[1].getAttribute('aria-checked') === 'false'`
   )
   await evaluate(`document.querySelector('#notification-sound').click()`)
   await until(`document.querySelectorAll('[role=menuitemradio]').length === 17`)
@@ -90,7 +166,7 @@ async function run(): Promise<void> {
   await until(`document.querySelector('#notification-sound-value').textContent.trim() === 'Bell'`)
   assert.equal(getSoundLibrary().selectedId, 'builtin:bell')
   assert.equal(getSoundLibrary().sounds.length, 0, 'built-ins do not consume import slots')
-  await window.reload()
+  await reload()
   await until(`document.querySelector('#notification-sound-value')?.textContent.trim() === 'Bell'`)
   assert.deepEqual(
     await evaluate(`
@@ -117,7 +193,7 @@ async function run(): Promise<void> {
   await until(`window.__builtinPreview?.startsWith('data:audio/wav;base64,')`)
   assert.equal(toastCount, 1)
   toastCount = 0
-  await window.reload()
+  await reload()
   await until(`document.querySelector('#notification-sound-value')?.textContent.trim() === 'Bell'`)
   await evaluate(`document.querySelector('#notification-sound').click()`)
   await until(`document.querySelector('[role=menu]')`)
@@ -134,6 +210,7 @@ async function run(): Promise<void> {
   assert.equal(getSoundLibrary().selectedId, null)
   assert.equal(getSettings().notifyOnComplete, false)
   await until(`document.activeElement === document.querySelector('[role=menuitemradio]')`)
+  window.webContents.focus()
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'End' })
   await until(`document.activeElement.getAttribute('aria-label') === 'Delete Demo sound'`)
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Up' })
@@ -152,7 +229,7 @@ async function run(): Promise<void> {
   const selected = getSoundLibrary().selectedId
   assert.ok(selected)
   await fs.rm(source)
-  await window.reload()
+  await reload()
   await until(
     `document.querySelector('#notification-sound-value')?.textContent.trim() === 'Demo sound'`
   )
@@ -166,8 +243,8 @@ async function run(): Promise<void> {
     HTMLMediaElement.prototype.pause = function() { window.__audioStops++; return pause.call(this); };`)
   assert.equal(
     await evaluate(`return document.querySelectorAll('svg.lucide-play').length`),
-    1,
-    'only the notification test has a play button'
+    2,
+    'each category has a notification test'
   )
   await button('Test notification')
   await until(`window.__audioPlays === 1`)
@@ -314,7 +391,7 @@ async function run(): Promise<void> {
   ipcMain.handle(CHANNELS.notifySoundsGet, () => {
     throw Error('Library unavailable')
   })
-  await window.reload()
+  await reload()
   await until(`document.querySelector('[role=alert]')`)
   assert.equal(
     await evaluate(`return document.querySelector('[aria-label="Test notification"]').disabled`),
@@ -326,6 +403,72 @@ async function run(): Promise<void> {
   await button('Test notification')
   await until(`window.__fallbackSource?.includes('chime.wav')`)
   assert.equal(toastCount, 6, 'library load failure does not block the toast')
+  ipcMain.removeHandler(CHANNELS.notifySoundsGet)
+  ipcMain.handle(CHANNELS.notifySoundsGet, () => getSoundLibrary())
+  await reload()
+  await until(`document.querySelector('#bot-notification-sound:not(:disabled)')`)
+  await evaluate(`document.querySelector('#bot-notification-sound').click()`)
+  await until(`document.querySelectorAll('[role=menuitemradio]').length === 18`)
+  await button('Signal')
+  await until(
+    `document.querySelector('#bot-notification-sound-value').textContent.trim() === 'Signal'`
+  )
+  assert.equal(getSoundLibrary().botSelectedId, 'builtin:signal')
+  assert.equal(getSoundLibrary().selectedId, null, 'bot selection leaves project sound unchanged')
+  await evaluate(`document.querySelectorAll('[role=switch]')[1].click()`)
+  await until(
+    `document.querySelectorAll('[role=switch]')[1].getAttribute('aria-checked') === 'true'`
+  )
+  assert.equal(getSettings().notifyBotsOnComplete, true)
+  await evaluate(`document.querySelectorAll('[role=switch]')[0].click()`)
+  await until(
+    `document.querySelectorAll('[role=switch]')[0].getAttribute('aria-checked') === 'false'`
+  )
+  assert.equal(getSettings().notifyBotsOnComplete, true)
+  await evaluate(`window.__botAudio = null;
+    HTMLMediaElement.prototype.play = function() { window.__botAudio = this.src; return Promise.resolve(); };`)
+  await button('Test bot notification')
+  await until(`window.__botAudio?.startsWith('data:audio/wav;base64,')`)
+  assert.deepEqual(lastToast, ['Roxy', 'Bot notification preview', 'Bot response ready.', '', true])
+  await evaluate(`document.querySelectorAll('[role=switch]')[2].click()`)
+  await until(
+    `document.querySelectorAll('[role=switch]')[2].getAttribute('aria-checked') === 'false'`
+  )
+  await button('Test bot notification')
+  assert.equal(lastToast[4], false)
+  await reload()
+  await until(
+    `document.querySelector('#bot-notification-sound-value')?.textContent.trim() === 'Signal'`
+  )
+  assert.equal(
+    await evaluate(
+      `return document.querySelectorAll('[role=switch]')[2].getAttribute('aria-checked')`
+    ),
+    'false'
+  )
+  await window.setContentSize(390, 800)
+  await evaluate(
+    `document.querySelector('#bot-notification-sound').scrollIntoView({ block: 'center' }); document.querySelector('#bot-notification-sound').click()`
+  )
+  await until(`document.querySelector('[role=menu]')`)
+  assert.equal(
+    await evaluate(
+      `const r = document.querySelector('[role=menu]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height > 100`
+    ),
+    true
+  )
+  await fs.writeFile(
+    'test/.out/bot-notifications-mobile.png',
+    (await window.webContents.capturePage()).toPNG()
+  )
+  await window.setContentSize(960, 800)
+  await evaluate(
+    `document.querySelector('#bot-notification-sound').click(); document.querySelector('main').scrollTo(0, 0)`
+  )
+  await fs.writeFile(
+    'test/.out/bot-notifications-desktop.png',
+    (await window.webContents.capturePage()).toPNG()
+  )
   assert.deepEqual(errors, [])
   console.log(
     'Sound UI and real IPC: import, select, reload, preview, fallback, delete, cancel, errors, opt-in, untrusted caller, desktop/mobile passed'

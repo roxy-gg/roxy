@@ -311,6 +311,12 @@ export function registerIpc(): void {
   ipcMain.handle(CHANNELS.settingsSetNotifyOnComplete, (_e, enabled: boolean) =>
     repo.setNotifyOnComplete(enabled)
   )
+  ipcMain.handle(CHANNELS.settingsSetNotifyBotsOnComplete, (_e, enabled: boolean) =>
+    repo.setNotifyBotsOnComplete(enabled)
+  )
+  ipcMain.handle(CHANNELS.settingsSetBotNotificationIcon, (_e, enabled: boolean) =>
+    repo.setBotNotificationIcon(enabled)
+  )
   ipcMain.handle(CHANNELS.settingsSetWorktreeRoot, (_e, dir: string | null) =>
     git.setWorktreeRoot(dir)
   )
@@ -359,8 +365,8 @@ export function registerIpc(): void {
   // Strings arrive translated - see the note on the api type.
   ipcMain.handle(
     CHANNELS.notifyToast,
-    (_e, title: string, subtitle: string, body: string, chatId: string) => {
-      notifications.showTurnToast(title, subtitle, body, chatId)
+    (_e, title: string, subtitle: string, body: string, chatId: string, botIcon?: boolean) => {
+      notifications.showTurnToast(title, subtitle, body, chatId, botIcon === true)
     }
   )
   ipcMain.handle(CHANNELS.notifyTakePending, () => notifications.takePendingActivation())

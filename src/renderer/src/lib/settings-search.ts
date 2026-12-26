@@ -240,7 +240,7 @@ export const SETTINGS_SEARCH = [
   },
   {
     section: 'notifications',
-    title: 'settings.notifications.completeTitle',
+    title: 'settings.notifications.chatsTitle',
     description: 'settings.notifications.completeHint',
     target: 'settings-notifications-complete'
   },
@@ -248,11 +248,23 @@ export const SETTINGS_SEARCH = [
     section: 'notifications',
     title: 'settings.notifications.soundsTitle',
     description: 'settings.notifications.soundHint',
-    target: 'notification-sound-label',
+    target: 'settings-notifications-complete',
     terms: [
       'settings.notifications.importSound',
       'settings.notifications.soundLimits',
       'settings.notifications.testNotification'
+    ]
+  },
+  {
+    section: 'notifications',
+    title: 'settings.notifications.botsTitle',
+    description: 'settings.notifications.botsHint',
+    target: 'settings-notifications-bots',
+    terms: [
+      'settings.notifications.botSoundTitle',
+      'settings.notifications.botIconTitle',
+      'settings.notifications.sameAsChats',
+      'settings.notifications.testBotNotification'
     ]
   },
   {

@@ -138,8 +138,10 @@ export function getSettings(): AppSettings {
     language: normalizeLanguage(map.get('language')),
     motion: normalizeMotion(map.get('motion')),
     activeThemeId: map.get('active_theme_id') ?? null,
-    // Notifications are opt-in; an absent setting stays silent.
-    notifyOnComplete: map.get('notify_on_complete') === '1',
+    // Both categories default on; explicit opt-outs remain independent.
+    notifyOnComplete: map.get('notify_on_complete') !== '0',
+    notifyBotsOnComplete: map.get('notify_bots_on_complete') !== '0',
+    botNotificationIcon: map.get('bot_notification_icon') !== '0',
     narreteEnabled: map.get('narrete_enabled') === '1'
   }
 }
@@ -286,7 +288,17 @@ export function setFreshWorkstream(enabled: boolean): AppSettings {
 }
 
 export function setNotifyOnComplete(enabled: boolean): AppSettings {
-  setSetting('notify_on_complete', enabled ? '1' : null)
+  setSetting('notify_on_complete', enabled === true ? '1' : '0')
+  return getSettings()
+}
+
+export function setNotifyBotsOnComplete(enabled: boolean): AppSettings {
+  setSetting('notify_bots_on_complete', enabled === true ? '1' : '0')
+  return getSettings()
+}
+
+export function setBotNotificationIcon(enabled: boolean): AppSettings {
+  setSetting('bot_notification_icon', enabled === true ? '1' : '0')
   return getSettings()
 }
 

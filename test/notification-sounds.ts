@@ -48,16 +48,28 @@ async function run(): Promise<void> {
     const state = sounds.getSoundLibrary()
     assert.equal(state.sounds.length, process.env.ROXY_SOUND_BUILTIN ? 0 : 1)
     assert.equal(state.selectedId, process.env.ROXY_SOUND_BUILTIN ?? state.sounds[0].id)
+    assert.equal(
+      state.botSelectedId,
+      process.env.ROXY_SOUND_BUILTIN ? 'same-as-chats' : state.sounds[0].id
+    )
     assert.ok((await sounds.soundAudio())?.startsWith('data:audio/wav;base64,'))
     console.log('Fresh process restored library, selection and copied audio without original')
     return
   }
-  assert.deepEqual(sounds.getSoundLibrary(), { selectedId: null, sounds: [] })
+  assert.deepEqual(sounds.getSoundLibrary(), {
+    selectedId: null,
+    botSelectedId: 'same-as-chats',
+    sounds: []
+  })
   const bundled = new Set<string>()
   for (const name of BUILTIN_NOTIFICATION_SOUNDS) {
     const id = `builtin:${name}`
     assert.ok((await sounds.selectSound(id)).ok)
-    assert.deepEqual(sounds.getSoundLibrary(), { selectedId: id, sounds: [] })
+    assert.deepEqual(sounds.getSoundLibrary(), {
+      selectedId: id,
+      botSelectedId: 'same-as-chats',
+      sounds: []
+    })
     const audio = await sounds.soundAudio()
     assert.ok(audio?.startsWith('data:audio/wav;base64,'), `${name} loads from bundled resources`)
     assert.equal(await sounds.soundAudio(id), audio)
@@ -80,6 +92,23 @@ async function run(): Promise<void> {
     assert.deepEqual(await sounds.deleteSound(id), { ok: false, error: 'readFailed' })
   }
   assert.equal(bundled.size, 16, 'each built-in sound is distinct')
+  assert.equal(
+    await sounds.soundAudio(undefined, 'bot'),
+    await sounds.soundAudio(),
+    'bots inherit chat selection'
+  )
+  assert.ok((await sounds.selectSound('builtin:bell', 'bot')).ok)
+  assert.equal(sounds.getSoundLibrary().selectedId, 'builtin:woodblock')
+  assert.equal(await sounds.soundAudio(undefined, 'bot'), await sounds.soundAudio('builtin:bell'))
+  assert.ok((await sounds.selectSound(null, 'bot')).ok)
+  assert.equal(
+    await sounds.soundAudio(undefined, 'bot'),
+    null,
+    'explicit default is not inheritance'
+  )
+  assert.ok((await sounds.selectSound('same-as-chats', 'bot')).ok)
+  assert.deepEqual(await sounds.selectSound('same-as-chats'), { ok: false, error: 'readFailed' })
+  assert.deepEqual(await sounds.selectSound(null, 'invalid'), { ok: false, error: 'readFailed' })
   await new Promise<void>((resolve, reject) => {
     const child = spawn(process.execPath, [process.argv[1]], {
       env: { ...process.env, ROXY_SOUND_RELOAD: root, ROXY_SOUND_BUILTIN: 'builtin:woodblock' },
@@ -94,7 +123,11 @@ async function run(): Promise<void> {
   }
   await sounds.resetNotificationSounds()
   assert.ok(await sounds.soundAudio('builtin:bell'), 'reset does not remove bundled sounds')
-  assert.deepEqual(sounds.getSoundLibrary(), { selectedId: null, sounds: [] })
+  assert.deepEqual(sounds.getSoundLibrary(), {
+    selectedId: null,
+    botSelectedId: 'same-as-chats',
+    sounds: []
+  })
   const unrecognized = path.join(root, 'fake.mp3')
   await fs.writeFile(unrecognized, Buffer.from('ID3this is not an audio stream'))
   assert.deepEqual(await sounds.importSound(unrecognized), { ok: false, error: 'invalidAudio' })
@@ -119,6 +152,7 @@ async function run(): Promise<void> {
   assert.ok((await sounds.importSound(original)).ok)
   assert.equal(sounds.getSoundLibrary().sounds.length, 1, 'duplicates do not consume slots')
   assert.ok((await sounds.selectSound(sound.id)).ok)
+  assert.ok((await sounds.selectSound(sound.id, 'bot')).ok)
   await fs.rm(original)
   assert.deepEqual(Buffer.from((await sounds.soundAudio())!.split(',')[1], 'base64'), bytes)
   await new Promise<void>((resolve, reject) => {
@@ -157,12 +191,21 @@ async function run(): Promise<void> {
   assert.ok(await sounds.soundAudio())
   assert.ok((await sounds.deleteSound(sound.id)).ok)
   assert.equal(sounds.getSoundLibrary().selectedId, null, 'delete active restores default')
+  assert.equal(
+    sounds.getSoundLibrary().botSelectedId,
+    'same-as-chats',
+    'delete repairs bot selection too'
+  )
   assert.deepEqual(await fs.readFile(original), bytes, 'delete never touches original')
   await assert.rejects(fs.access(copy), { code: 'ENOENT' })
   const delayed = sounds.importSound(original)
   await sounds.resetNotificationSounds()
   assert.deepEqual(await delayed, { ok: false, error: 'cancelled' })
-  assert.deepEqual(sounds.getSoundLibrary(), { sounds: [], selectedId: null })
+  assert.deepEqual(sounds.getSoundLibrary(), {
+    sounds: [],
+    selectedId: null,
+    botSelectedId: 'same-as-chats'
+  })
   const closedOwner = new BrowserWindow({ show: false })
   const interrupted = sounds.importSound(original, closedOwner)
   closedOwner.destroy()
