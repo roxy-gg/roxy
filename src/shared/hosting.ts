@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CLIPROXY_PROVIDER_IDS } from './cliproxy'
+import { MAX_FORWARDED_IMAGES, MAX_IMAGE_BYTES } from './attachments'
 
 export const subscriptionIds = ['github-copilot', ...CLIPROXY_PROVIDER_IDS]
 export const subscription = z.object({
@@ -32,7 +33,35 @@ export type Attempt = z.infer<typeof attempt>
 
 export const serverSchema = z.object({ id: z.string(), name: z.string(), address: z.string() })
 export type Host = z.infer<typeof serverSchema>
-export const projectName = z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_. -]{0,119}$/)
+export const projectName = z
+  .string()
+  .min(1)
+  .max(120)
+  .regex(/^[^./\\:\x00-\x1f][^/\\:\x00-\x1f]*$/)
+  .refine((name) => name.trim() === name && new TextEncoder().encode(name).length <= 255)
+export const uploadIssue = z.object({
+  reason: z.enum([
+    'name',
+    'git',
+    'read',
+    'fileSize',
+    'totalSize',
+    'fileCount',
+    'empty',
+    'upgrade',
+    'duplicate'
+  ]),
+  path: z.string()
+})
+const images = z
+  .array(
+    z.object({
+      dataUrl: z.string().max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 64),
+      mediaType: z.string().max(32),
+      name: z.string().max(512).optional()
+    })
+  )
+  .max(MAX_FORWARDED_IMAGES)
 export const provider = z.object({
   id: z.enum(['openai', 'anthropic', 'openrouter']),
   key: z.string().trim().min(1).max(4096),
@@ -56,21 +85,34 @@ export const action = z.discriminatedUnion('op', [
     session: z.string().uuid().optional()
   }),
   z.object({ op: z.literal('create'), project: projectName }),
+  z.object({
+    op: z.literal('deleteSessions'),
+    project: projectName,
+    ids: z.array(z.string().uuid()).min(1).max(10000)
+  }),
+  session.extend({ op: z.literal('rename'), title: z.string().trim().min(1).max(200) }),
+  session.extend({ op: z.literal('removeQueued'), id: z.string().uuid() }),
   session.extend({ op: z.literal('read') }),
   session.extend({ op: z.literal('stop') }),
   session.extend({
     op: z.literal('send'),
-    text: z.string().trim().min(1).max(100000),
+    text: z.string().trim().max(100000),
+    images: images.optional(),
     requestId: z.string().uuid()
   })
 ])
 export const clientAction = z.union([
   action,
   z.object({ op: z.literal('setup'), choices: setup }),
-  z.object({ op: z.literal('upload') })
+  z.object({ op: z.literal('upload'), project: projectName.optional() })
 ])
 export type HostAction = z.infer<typeof clientAction>
 export const replySchema = z.object({
+  ticket: z.string().uuid().optional(),
+  projects: projectName.array().optional(),
+  uploadIssue: uploadIssue.optional(),
+  queueIds: z.string().array().optional(),
+  supportsImages: z.boolean().optional(),
   accounts: serverAccount.array().optional(),
   providerId: z.string().nullable().optional(),
   attempt: attempt.optional(),
@@ -96,6 +138,8 @@ export const replySchema = z.object({
         id: z.string(),
         role: z.string(),
         content: z.string(),
+        createdAt: z.number().optional(),
+        attachments: z.string().array().optional(),
         failure: z.string().nullish()
       })
     )

@@ -1,7 +1,24 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronDown, ChevronsUpDown, Folder, Monitor, Plus, Server, X } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronsUpDown,
+  Folder,
+  Monitor,
+  Plus,
+  Server,
+  X,
+  Ellipsis,
+  SquarePen,
+  Trash2,
+  Square
+} from 'lucide-react'
+import { ContextMenuRow, ContextMenuSurface, CONTEXT_MENU_PAD, CONTEXT_ROW_H } from './ContextMenu'
+import { CanvasTranscript } from '../canvas/CanvasTranscript'
+import type { Message } from '@shared/types'
+import { projectName } from '@shared/hosting'
 import type { Host, HostAction, HostReply } from '@shared/hosting'
 import { api } from '../lib/api'
 import {
@@ -13,7 +30,7 @@ import {
   hostingError,
   type Target
 } from '../lib/hosting'
-import { Button } from './ui'
+import { Button, Input } from './ui'
 import { Composer } from './Composer'
 import { StripRow } from './WorkstreamStrip'
 import { ProviderLogo } from '../lib/providerLogos'
@@ -38,7 +55,17 @@ function WatchServer({ host }: { host: Host }): null {
 
 export function HostedProjects({ rail = false }: { rail?: boolean }): JSX.Element {
   const { t } = useTranslation()
-  const { servers, active } = useHosting()
+  const servers = useHosting((s) => s.servers)
+  const active = useHosting((s) => s.active)
+  type Row = NonNullable<HostReply['sessions']>[number]
+  const [menu, setMenu] = useState<{
+    x: number
+    y: number
+    host: Host
+    project: string
+    row?: Row
+  }>()
+  const [editing, setEditing] = useState<string>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [collapsed, setCollapsed] = useState<string[]>([])
@@ -53,23 +80,103 @@ export function HostedProjects({ rail = false }: { rail?: boolean }): JSX.Elemen
         ))}
       </>
     )
-  async function create(host: Host, action: HostAction): Promise<void> {
+  function openMenu(event: MouseEvent, host: Host, project: string, row?: Row): void {
+    event.preventDefault()
+    setMenu({ x: event.clientX, y: event.clientY, host, project, row })
+  }
+  async function manage(host: Host, action: HostAction): Promise<void> {
+    if (pending) return
     setPending(true)
     setError('')
     try {
       const { session } = await api.hosting.call(host.id, action)
+      if (action.op === 'deleteSessions') {
+        useHosting.setState((state) => {
+          const drafts = { ...state.drafts }
+          for (const id of action.ids) delete drafts[`hosted:${host.id}:${id}`]
+          return {
+            drafts,
+            active:
+              state.active?.host.id === host.id && action.ids.includes(state.active.session)
+                ? null
+                : state.active
+          }
+        })
+      }
+      if (action.op === 'create')
+        setCollapsed((keys) => keys.filter((k) => k !== host.id + action.project))
       if (session) {
         showHosted({ host, session })
-        void refreshHost(host)
       }
+      await refreshHost(host)
     } catch (e) {
       setError(t(hostingError(e)))
+      void refreshHost(host)
     } finally {
       setPending(false)
     }
   }
+  function stopSession(host: Host, session: string): void {
+    void manage(host, { op: 'stop', session })
+  }
+  function remove(host: Host, project: string, row?: Row): void {
+    setMenu(undefined)
+    const server = servers.find((s) => s.id === host.id)
+    if (!server?.online || !server.projects) return
+    const rows =
+      server.sessions?.filter((s) => s.project === project && (!row || row.id === s.id)) ?? []
+    if (!rows.length) return
+    if (rows.some((s) => s.busy)) {
+      setError(t('hosting.locked'))
+      return
+    }
+    const prompt = row
+      ? t('hosting.confirmDelete', { server: host.name, project, title: row.title })
+      : t('hosting.confirmClear', { server: host.name, project, total: rows.length })
+    if (window.confirm(prompt))
+      void manage(host, { op: 'deleteSessions', project, ids: rows.map((s) => s.id) })
+  }
+  const menuHost = servers.find((s) => s.id === menu?.host.id)
   return (
     <>
+      {menu && menuHost?.online && menuHost.projects && (
+        <ContextMenuSurface
+          x={menu.x}
+          y={menu.y}
+          height={CONTEXT_MENU_PAD + 2 * CONTEXT_ROW_H}
+          onClose={() => setMenu(undefined)}
+        >
+          {menu.row ? (
+            <ContextMenuRow
+              role="menuitem"
+              icon={SquarePen}
+              label={t('sidebar.menu.rename')}
+              onSelect={() => {
+                setEditing(menu.row?.id)
+                setMenu(undefined)
+              }}
+            />
+          ) : (
+            <ContextMenuRow
+              role="menuitem"
+              icon={Plus}
+              label={t('sidebar.newSessionInProject')}
+              onSelect={() => {
+                setMenu(undefined)
+                void manage(menu.host, { op: 'create', project: menu.project })
+              }}
+            />
+          )}
+          <ContextMenuRow
+            role="menuitem"
+            danger
+            icon={Trash2}
+            label={t(menu.row ? 'sidebar.deleteSession' : 'hosting.clearSessions')}
+            disabled={pending || !menuHost.sessions?.some((s) => s.project === menu.project)}
+            onSelect={() => remove(menu.host, menu.project, menu.row)}
+          />
+        </ContextMenuSurface>
+      )}
       {pending && (
         <p role="status" className="text-xs text-text-muted">
           {t('hosting.busy')}
@@ -88,12 +195,18 @@ export function HostedProjects({ rail = false }: { rail?: boolean }): JSX.Elemen
               {host.name} · {t('hosting.offline')}
             </span>
           )}
-          {[...new Set(host.sessions?.map((s) => s.project))].map((project) => {
+          {host.online && !host.projects && (
+            <p className="px-1 text-xs text-text-subtle">{t('hosting.updateNode')}</p>
+          )}
+          {(host.projects ?? [...new Set(host.sessions?.map((s) => s.project))]).map((project) => {
             const key = host.id + project
             const open = !collapsed.includes(key)
             return (
               <div key={project}>
-                <div className="flex items-center gap-1 px-1">
+                <div
+                  className="flex items-center gap-1 px-1"
+                  onContextMenu={(e) => openMenu(e, host, project)}
+                >
                   <button
                     aria-expanded={open}
                     onClick={() =>
@@ -110,11 +223,22 @@ export function HostedProjects({ rail = false }: { rail?: boolean }): JSX.Elemen
                       {host.name}
                     </span>
                   </button>
+                  {host.projects && (
+                    <button
+                      type="button"
+                      title={t('hosting.manage', { name: project })}
+                      disabled={!host.online || pending}
+                      className="rounded p-1 text-text-subtle hover:bg-elevated hover:text-text"
+                      onClick={(e) => openMenu(e, host, project)}
+                    >
+                      <Ellipsis size={14} />
+                    </button>
+                  )}
                   <button
                     title={t('sidebar.newSessionInProject')}
                     disabled={!host.online || pending}
                     className="rounded p-1 hover:bg-elevated hover:text-text"
-                    onClick={() => void create(host, { op: 'create', project })}
+                    onClick={() => void manage(host, { op: 'create', project })}
                   >
                     <Plus size={14} />
                   </button>
@@ -123,14 +247,62 @@ export function HostedProjects({ rail = false }: { rail?: boolean }): JSX.Elemen
                   host.sessions
                     ?.filter((s) => s.project === project)
                     .map((s) => (
-                      <button
+                      <div
                         key={s.id}
-                        onClick={() => showHosted({ host, session: s.id })}
-                        className={`flex w-full items-center gap-2 rounded-lg py-1.5 pl-6 pr-2 text-left hover:bg-white/5 hover:text-text ${active?.host.id === host.id && active.session === s.id ? 'bg-elevated text-text' : ''}`}
+                        onContextMenu={(e) => openMenu(e, host, project, s)}
+                        className={`group flex w-full items-center gap-1 rounded-lg pr-1 hover:bg-white/5 hover:text-text ${active?.host.id === host.id && active.session === s.id ? 'bg-elevated text-text' : ''}`}
                       >
-                        <span className="truncate">{s.title}</span>
-                        {s.busy && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-success" />}
-                      </button>
+                        {editing === s.id ? (
+                          <input
+                            autoFocus
+                            defaultValue={s.title}
+                            maxLength={200}
+                            aria-label={t('sidebar.menu.rename')}
+                            className="my-1 ml-6 min-w-0 flex-1 rounded bg-surface px-1 py-0.5 text-text"
+                            onFocus={(e) => e.currentTarget.select()}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.currentTarget.value = s.title
+                                e.currentTarget.blur()
+                              } else if (e.key === 'Enter') e.currentTarget.blur()
+                            }}
+                            onBlur={(e) => {
+                              setEditing(undefined)
+                              const title = e.currentTarget.value.trim()
+                              if (title && title !== s.title)
+                                void manage(host, { op: 'rename', session: s.id, title })
+                            }}
+                          />
+                        ) : (
+                          <button
+                            className="min-w-0 flex-1 truncate rounded-lg py-1.5 pl-6 text-left"
+                            onClick={() => showHosted({ host, session: s.id })}
+                          >
+                            {s.title}
+                          </button>
+                        )}
+                        {s.busy ? (
+                          <button
+                            title={t('sidebar.stopSession')}
+                            disabled={pending || !host.online}
+                            className="p-1.5 text-accent"
+                            onClick={() => stopSession(host, s.id)}
+                          >
+                            <Square size={12} fill="currentColor" />
+                          </button>
+                        ) : (
+                          host.projects && (
+                            <button
+                              title={t('sidebar.deleteSession')}
+                              disabled={pending || !host.online}
+                              className="rounded p-1 text-text-subtle opacity-0 hover:bg-white/5 hover:text-danger group-hover:opacity-100 group-focus-within:opacity-100"
+                              onClick={() => remove(host, project, s)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )
+                        )}
+                      </div>
                     ))}
               </div>
             )
@@ -146,6 +318,8 @@ export function ProjectPicker({ local }: { local: () => Promise<void> }): JSX.El
   const servers = useHosting((s) => s.servers)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [retry, setRetry] = useState<Host>()
+  const [alias, setAlias] = useState('')
   const [error, setError] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -156,13 +330,22 @@ export function ProjectPicker({ local }: { local: () => Promise<void> }): JSX.El
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
   }, [open])
-  async function upload(host: Host): Promise<void> {
+  async function upload(host: Host, project?: string): Promise<void> {
     setOpen(false)
     setError('')
+    setRetry(undefined)
     if (!window.confirm(t('hosting.uploadBody', { server: host.name }))) return
     setBusy(true)
     try {
-      const { session } = await api.hosting.call(host.id, { op: 'upload' })
+      const { session, uploadIssue } = await api.hosting.call(host.id, { op: 'upload', project })
+      if (uploadIssue) {
+        setError(t(`hosting.uploadIssues.${uploadIssue.reason}`, { path: uploadIssue.path }))
+        if (uploadIssue.reason === 'name' || uploadIssue.reason === 'duplicate') {
+          setAlias(uploadIssue.reason === 'duplicate' ? `${uploadIssue.path}-2` : '')
+          setRetry(host)
+        }
+        return
+      }
       if (session) {
         showHosted({ host, session })
         void refreshHost(host)
@@ -185,7 +368,11 @@ export function ProjectPicker({ local }: { local: () => Promise<void> }): JSX.El
         className="w-full"
         variant="primary"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open)
+          setError('')
+          setRetry(undefined)
+        }}
         disabled={busy}
       >
         <Folder size={16} />
@@ -224,9 +411,33 @@ export function ProjectPicker({ local }: { local: () => Promise<void> }): JSX.El
         </div>
       )}
       {error && (
-        <p role="alert" className="py-1 text-xs text-danger">
+        <p role="alert" className="break-words py-1 text-xs text-danger">
           {error}
         </p>
+      )}
+      {retry && (
+        <form
+          className="space-y-1"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void upload(retry, alias)
+          }}
+        >
+          <Input
+            maxLength={120}
+            value={alias}
+            aria-label={t('hosting.uploadAs')}
+            placeholder={t('hosting.uploadAs')}
+            onChange={(e) => setAlias(e.target.value)}
+          />
+          <Button
+            size="sm"
+            className="w-full"
+            disabled={busy || !projectName.safeParse(alias).success}
+          >
+            {t('hosting.retryUpload')}
+          </Button>
+        </form>
       )}
     </div>
   )
@@ -332,8 +543,7 @@ export function HostedChat({ target: { host, session } }: { target: Target }): J
   )
   const [pending, setPending] = useState(false)
   const [revision, setRevision] = useState(0)
-  const area = useRef<HTMLDivElement>(null)
-  const following = useRef(true)
+  const [pin, setPin] = useState(0)
   useEffect(() => {
     let closed = false,
       timer: ReturnType<typeof setTimeout>
@@ -350,11 +560,8 @@ export function HostedChat({ target: { host, session } }: { target: Target }): J
       clearTimeout(timer)
     }
   }, [host.id, session, revision])
-  useEffect(() => {
-    if (area.current && following.current) area.current.scrollTop = area.current.scrollHeight
-  }, [data])
   async function dispatch(
-    action: Extract<HostAction, { op: 'send' | 'stop' | 'useProvider' }>
+    action: Extract<HostAction, { op: 'send' | 'stop' | 'useProvider' | 'removeQueued' }>
   ): Promise<void> {
     if (pending || offline) return
     setPending(true)
@@ -362,8 +569,8 @@ export function HostedChat({ target: { host, session } }: { target: Target }): J
     try {
       await api.hosting.call(host.id, action)
       if (action.op === 'send') {
-        setHostedDraft(draftKey, '', action.requestId)
-        following.current = true
+        setHostedDraft(draftKey, action.requestId)
+        setPin((n) => n + 1)
       }
       setRevision((v) => v + 1)
       void refreshHost(host)
@@ -374,6 +581,23 @@ export function HostedChat({ target: { host, session } }: { target: Target }): J
     }
   }
   const stopHosted = (): void => void dispatch({ op: 'stop', session })
+  const messages: Message[] = (data?.messages ?? []).map((m) => {
+    const content = [
+      m.content,
+      ...(m.attachments ?? []).map((name) => t('hosting.attachment', { name })),
+      m.failure
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    return {
+      id: m.id,
+      chatId: draftKey,
+      role: m.role === 'user' ? 'user' : m.role === 'system' ? 'system' : 'assistant',
+      content,
+      parts: [{ type: 'text', text: content }],
+      createdAt: m.createdAt ?? 0
+    }
+  })
   return (
     <main className="flex h-full min-w-0 flex-1 flex-col bg-bg text-text">
       <div className="titlebar reserve-controls-right flex h-12 shrink-0 items-center gap-2 px-5 text-xs text-text-muted">
@@ -387,41 +611,46 @@ export function HostedChat({ target: { host, session } }: { target: Target }): J
           <X size={16} />
         </button>
       </div>
-      <div
-        ref={area}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 70
-        }}
-        className="min-h-0 flex-1 overflow-auto px-6"
-      >
-        <div className="mx-auto max-w-3xl space-y-5 py-5 text-sm leading-relaxed">
-          {data?.messages?.length === 100 && (
-            <p className="text-xs text-text-muted">{t('hosting.history')}</p>
-          )}
-          {data?.messages?.length === 0 && !data.busy && (
-            <h2 className="pt-[25vh] text-center text-lg font-semibold">
-              {t('hosting.empty', { server: host.name })}
-            </h2>
-          )}
-          {data?.messages?.map((m) => (
-            <div
-              key={m.id}
-              className={`select-text whitespace-pre-wrap break-words ${m.role === 'user' ? 'ml-auto w-fit max-w-[85%] rounded-xl bg-surface-2 px-4 py-2' : ''}`}
-            >
-              {m.content}
-              {m.failure && <p className="mt-1 text-xs text-danger">{m.failure}</p>}
-            </div>
-          ))}
-          {data?.busy && (
-            <div className="select-text whitespace-pre-wrap break-words">
-              {data.live || t('hosting.busy')}
-            </div>
-          )}
+      {messages.length === 100 && (
+        <p className="text-center text-xs text-text-muted">{t('hosting.history')}</p>
+      )}
+      {!messages.length && !data?.busy ? (
+        <div className="flex flex-1 items-center justify-center text-lg font-semibold">
+          {data && t('hosting.empty', { server: host.name })}
+        </div>
+      ) : (
+        <CanvasTranscript
+          hosted
+          chatId={draftKey}
+          messages={messages}
+          streaming={data?.busy ? (data.live ? [{ type: 'text', text: data.live }] : []) : null}
+          pinSignal={pin}
+          onCancelSubagent={stopHosted}
+          onCancelTool={stopHosted}
+        />
+      )}
+      <div className="max-h-36 overflow-auto px-4">
+        <div className="mx-auto max-w-3xl">
           {data?.paused && <p className="text-xs text-text-muted">{t('hosting.paused')}</p>}
           {data?.queue?.map((q, i) => (
-            <p key={i} className="truncate text-xs text-text-muted">
-              {t('hosting.queued')}: {q}
+            <p
+              key={data.queueIds?.[i] ?? i}
+              className="flex items-center gap-2 py-1 text-xs text-text-muted"
+            >
+              <span className="flex-1 truncate">
+                {t('hosting.queued')}: {q}
+              </span>
+              {data.queueIds?.[i] && (
+                <button
+                  title={t('common.remove')}
+                  disabled={offline || pending}
+                  onClick={() =>
+                    void dispatch({ op: 'removeQueued', session, id: data.queueIds![i] })
+                  }
+                >
+                  <X size={14} />
+                </button>
+              )}
             </p>
           ))}
         </div>
@@ -437,13 +666,14 @@ export function HostedChat({ target: { host, session } }: { target: Target }): J
         chatId={draftKey}
         sending={data?.busy}
         onStop={!pending && !offline ? stopHosted : undefined}
-        onSend={(text) =>
-          draft && dispatch({ op: 'send', session, text, requestId: draft.requestId })
+        onSend={(text, images) =>
+          draft && dispatch({ op: 'send', session, text, images, requestId: draft.requestId })
         }
         hosted={{
-          value: draft?.value ?? '',
-          onChange: (value) => {
-            setHostedDraft(draftKey, value)
+          draft,
+          supportsImages: !!data?.supportsImages,
+          update: (fn) => {
+            setHostedDraft(draftKey, fn)
             setError('')
           },
           pending,

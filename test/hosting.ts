@@ -19,9 +19,13 @@ import { openApproval } from '../src/main/hosting/signin'
 import { subscriptions } from '../src/main/hosting/client'
 import { matchesAccount, replySchema, subscription } from '../src/shared/hosting'
 import { startAutomation, stopAutomation } from '../src/main/services/automation'
+import { claimTurn } from '../src/main/services/turn-state'
 
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'roxy-host-test-')))
 app.setPath('userData', temp)
+app.on('window-all-closed', () => {
+  /* main() still has runtime tests after the UI closes */
+})
 process.env.HOME = temp
 process.env.USERPROFILE = temp
 process.env.ROXY_MCP = '0'
@@ -215,6 +219,7 @@ async function desktop(session: string): Promise<void> {
       return {}
     }
     if (action.op === 'list' && !imported) return { configured: false, sessions: [], accounts: [] }
+    if (action.op === 'upload') return { uploadIssue: { reason: 'duplicate', path: 'example' } }
     if (action.op === 'read') {
       const state = await call(action)
       if (action.session !== session)
@@ -224,6 +229,7 @@ async function desktop(session: string): Promise<void> {
     if (action.op === 'send') {
       assert.equal(action.session, session)
       assert.equal(action.text, '@roxy hosted draft')
+      assert.equal(action.images?.[0]?.name, 'fixture.png')
       sends.push(action.requestId)
       if (sends.length === 1) throw Error('fixture send failure')
       running = true
@@ -278,12 +284,14 @@ async function desktop(session: string): Promise<void> {
    const badge=await wait(()=>document.querySelector('span[title="localhost:7443"]'))
    const picker=await wait(()=>Array.from(document.querySelectorAll('button[aria-expanded]')).find(el=>el.textContent.includes('New project')))
    picker.click()
-   await wait(()=>document.querySelector('button[title="Upload folder to Germany"]'))
-   picker.click()
+   const upload=await wait(()=>document.querySelector('button[title="Upload folder to Germany"]:not(:disabled)'))
+   window.confirm=()=>true
+   upload.click()
+   await wait(()=>document.querySelector('input[aria-label="Server project name"]')?.value==='example-2')
    const group=badge.closest('button').parentElement.parentElement
    const chat=await wait(()=>Array.from(group.querySelectorAll('button')).find(el=>el.textContent.includes(${JSON.stringify(repo.getChat(session)?.title)})))
    chat.click()
-   await wait(()=>document.querySelector('main')?.innerText.includes('Fixture answer'))
+   await wait(()=>document.querySelector('main [data-canvas-surface]'))
    const field=()=>document.querySelector('main .composer-panel textarea')
    const enter=value=>{
      const el=field()
@@ -292,7 +300,11 @@ async function desktop(session: string): Promise<void> {
      el.dispatchEvent(new Event('input',{bubbles:true}))
    }
    const press=key=>field().dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))
-   if(!field() || document.querySelector('main input[type=file], main select'))throw Error('Hosted composer controls')
+   if(!field() || !document.querySelector('main input[type=file]')||document.querySelector('main select'))throw Error('Hosted composer controls')
+   const dt=new DataTransfer()
+   dt.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'fixture.png',{type:'image/png'}))
+   field().dispatchEvent(new ClipboardEvent('paste',{bubbles:true,clipboardData:dt}))
+   await wait(()=>document.querySelector('main .composer-panel img[alt="fixture.png"]'))
    document.querySelector('main .composer-panel [aria-haspopup=listbox]').click()
    await wait(()=>document.querySelectorAll('main .composer-panel [role=option]').length>=2)
    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
@@ -315,15 +327,155 @@ async function desktop(session: string): Promise<void> {
    press('Escape')
    await wait(()=>document.querySelector('main')?.innerText.includes('Stopped.'))
    if(field().value!=='next draft')throw Error('Stop cleared draft')
+   const rows=()=>group.querySelectorAll('button.pl-6')
+   window.confirm=()=>false
+   group.querySelector('button[title="Delete session"]').click()
+   if(rows().length!==2)throw Error('Removed without confirmation')
+   window.confirm=message=>message.includes('example')&&message.includes('Germany')
+   other.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))
+   const menuItem=label=>wait(()=>Array.from(document.querySelectorAll('[role=menuitem]')).find(el=>el.textContent===label))
+   const rename=await menuItem('Rename')
+   rename.click()
+   const edit=await wait(()=>group.querySelector('input[aria-label=Rename]'))
+   edit.focus()
+   edit.value='New title'
+   edit.dispatchEvent(new FocusEvent('focusout',{bubbles:true}))
+   await wait(()=>group.textContent.includes('New title'))
+   group.querySelector('button[title="Delete session"]').click()
+   await wait(()=>rows().length===1)
+   const add=group.querySelector('button[title="New session in this project"]')
+   add.click()
+   await wait(()=>rows().length===2)
+   group.querySelector('button[title="Manage example"]').click()
+   const clear=await menuItem('Delete all sessions')
+   clear.click()
+   await wait(()=>rows().length===0)
+   add.click()
+   await wait(()=>rows().length===1)
    return badge.textContent
   })()`)
     assert.equal(result, 'Germany')
     assert.equal(sends.length, 2)
     assert.equal(sends[0], sends[1])
     assert.ok(stopped)
+    assert.equal((await call({ op: 'list' })).sessions?.length, 1)
+    assert.equal(repo.getChat(session), undefined)
   } finally {
     win.destroy()
   }
+}
+
+async function testUploads(): Promise<void> {
+  const source = join(temp, 'many repos')
+  const repoDir = join(source, 'app')
+  const sub = join(repoDir, 'web')
+  await fs.mkdir(join(sub, 'out'), { recursive: true })
+  execFileSync('git', ['init', '-q'], { cwd: repoDir })
+  await fs.writeFile(join(repoDir, '.gitignore'), 'out/\nignored.txt\n')
+  await fs.writeFile(join(sub, 'out', 'bundle'), 'ignored')
+  await fs.truncate(join(sub, 'out', 'bundle'), 34 * 1024 * 1024)
+  await fs.writeFile(join(sub, 'ignored.txt'), 'ignored')
+  await fs.writeFile(join(sub, 'file.txt'), 'include')
+  assert.deepEqual((await snapshot(source)).files.map((f) => f.path).sort(), [
+    'app/.gitignore',
+    'app/web/file.txt'
+  ])
+  assert.deepEqual(
+    (await snapshot(sub)).files.map((f) => f.path),
+    ['file.txt']
+  )
+  await fs.writeFile(join(sub, 'huge.bin'), '')
+  await fs.truncate(join(sub, 'huge.bin'), 33 * 1024 * 1024)
+  await assert.rejects(snapshot(source), {
+    issue: { reason: 'fileSize', path: 'app/web/huge.bin' }
+  })
+  await fs.unlink(join(sub, 'huge.bin'))
+  const project = 'large + project'
+  const { ticket } = await call({ op: 'beginUpload', project })
+  assert.ok(ticket)
+  for (let i = 0; i < 4; i++) {
+    const path = join(source, `data-${i}`)
+    await fs.writeFile(path, '')
+    await fs.truncate(path, 13 * 1024 * 1024)
+  }
+  let batches = 0
+  await snapshot(source, project, async (files) => {
+    await call({ op: 'uploadBatch', ticket, files })
+    batches++
+  })
+  assert.ok(batches >= 4)
+  assert.deepEqual((await call({ op: 'list' })).projects, [])
+  const { session } = await call({ op: 'finishUpload', ticket })
+  assert.ok(session)
+  assert.equal((await fs.stat(join(temp, 'projects', project, 'data-3'))).size, 13 * 1024 * 1024)
+  assert.equal((await call({ op: 'list' })).projects?.[0], project)
+  await assert.rejects(call({ op: 'beginUpload', project }), /EEXIST/)
+  await assert.rejects(call({ op: 'beginUpload', project: '../bad' }))
+  const canceled = await call({ op: 'beginUpload', project: 'cancelled' })
+  await assert.rejects(
+    call({
+      op: 'uploadBatch',
+      ticket: canceled.ticket,
+      files: [{ path: '../escape', data: '', executable: false }]
+    })
+  )
+  await call({ op: 'abortUpload', ticket: canceled.ticket })
+  await assert.rejects(call({ op: 'finishUpload', ticket: canceled.ticket }))
+  assert.deepEqual(await fs.readdir(join(temp, 'projects')), [project])
+  await call({ op: 'deleteSessions', project, ids: [session] })
+  assert.equal((await call({ op: 'list' })).sessions?.length, 0)
+  repo.pruneProjectIfEmpty(join(temp, 'projects', project))
+}
+
+async function testDelete(): Promise<void> {
+  stopAutomation()
+  const project = 'empty'
+  const { ticket } = await call({ op: 'beginUpload', project })
+  const first = (await call({ op: 'finishUpload', ticket })).session!
+  const second = (await call({ op: 'create', project })).session!
+  const unrelated = repo.createChat({ workspacePath: join(temp, 'local') })
+  const child = repo.createChat({ parentId: first, kind: 'sub' })
+  const batch = { op: 'deleteSessions', project, ids: [first, second] }
+  await assert.rejects(call({ ...batch, ids: [first, unrelated.id] }), /missing/)
+  const release = claimTurn(child.id, new AbortController())!
+  await assert.rejects(call(batch), /busy/)
+  release()
+  const image = {
+    mediaType: 'image/png',
+    name: 'test.png',
+    dataUrl:
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+  }
+  const send = { op: 'send', text: '', session: second, images: [image], requestId: randomUUID() }
+  await assert.rejects(call({ ...send, images: [{ ...image, mediaType: 'image/gif' }] }), /images/)
+  await call(send)
+  const queued = repo.listQueue(second)[0]
+  assert.equal(queued.images?.[0]?.dataUrl, image.dataUrl)
+  await assert.rejects(call(batch), /busy/)
+  assert.ok(repo.getChat(first) && repo.getChat(second) && repo.getChat(child.id))
+  await assert.rejects(call({ op: 'removeQueued', session: first, id: queued.id }), /missing/)
+  await call({ op: 'removeQueued', session: second, id: queued.id })
+  repo.addMessage({
+    chatId: first,
+    role: 'user',
+    content: '',
+    parts: [{ type: 'image', ...image }]
+  })
+  assert.deepEqual((await call({ op: 'read', session: first })).messages?.[0].attachments, [
+    'test.png'
+  ])
+  const checkout = join(temp, 'worktree')
+  await fs.mkdir(checkout)
+  await fs.writeFile(join(checkout, 'uncommitted'), 'keep')
+  repo.setChatWorktree(first, { worktreePath: checkout })
+  await call(batch)
+  assert.equal(repo.getChat(first), undefined)
+  assert.equal(repo.getChat(second), undefined)
+  assert.equal(repo.getChat(child.id), undefined)
+  assert.ok(repo.getChat(unrelated.id))
+  assert.equal(await fs.readFile(join(checkout, 'uncommitted'), 'utf8'), 'keep')
+  assert.ok((await call({ op: 'create', project })).session)
+  assert.equal(await fs.readFile(join(temp, 'projects', 'example', 'example.txt'), 'utf8'), 'test')
 }
 
 async function main(): Promise<void> {
@@ -351,6 +503,7 @@ async function main(): Promise<void> {
     assert.equal(allowed(path), false)
   getDb().exec('CREATE TABLE hosting_state(id TEXT PRIMARY KEY)')
   assert.equal((await call({ op: 'list' })).configured, false)
+  await testUploads()
   const setup = {
     op: 'setup',
     skills: [{ name: 'demo', data: Buffer.from('demo').toString('base64') }],
@@ -405,6 +558,7 @@ async function main(): Promise<void> {
   await testSubscriptions(other.session!)
   globalThis.fetch = async () => new Response('{}')
   if (process.argv.includes('--ui')) await desktop(session)
+  await testDelete()
   console.log(
     'HOSTING OK: TLS pin, setup, snapshot, independent queue, deduplication and reconnect'
   )

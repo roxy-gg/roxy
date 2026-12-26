@@ -17,7 +17,11 @@ import { VoiceMeter } from './VoiceMeter'
 import { ContextMeter, ContextPicker, ThinkingPicker, AgentPicker } from './InferenceControls'
 import { imageFilesFrom, readImageFile, type ComposerImage } from '../lib/images'
 import { ImagePreview } from './ImagePreview'
-import { restoreComposerDraft, updateComposerDraft } from '../lib/composerDrafts'
+import {
+  restoreComposerDraft,
+  updateComposerDraft,
+  type ComposerDraft
+} from '../lib/composerDrafts'
 import { useRoxyStore } from '../lib/store'
 import { BotAvatar } from './BotAvatar'
 import { cn } from '../lib/cn'
@@ -39,8 +43,9 @@ export function Composer({
   onStop?: () => void
   /** Hosted sessions own their draft and account selection outside the local chat store. */
   hosted?: {
-    value: string
-    onChange: (value: string) => void
+    draft?: ComposerDraft
+    update: (fn: (draft: ComposerDraft) => ComposerDraft) => void
+    supportsImages: boolean
     placeholder: string
     controls: ReactNode
     disabled: boolean
@@ -62,7 +67,8 @@ export function Composer({
 }): JSX.Element {
   const { t } = useTranslation()
   const localDraft = useRoxyStore((s) => s.composerDrafts[chatId])
-  const draft = hosted ? { value: hosted.value, images: [] } : localDraft
+  const draft = hosted ? hosted.draft : localDraft
+  const allowImages = !hosted || hosted.supportsImages
   const value = draft?.value ?? ''
   const images = draft?.images ?? []
   const updateDraft = (
@@ -71,16 +77,13 @@ export function Composer({
       images: ComposerImage[]
     }
   ): void => {
+    if (hosted) return hosted.update(update)
     useRoxyStore.setState((state) => ({
       composerDrafts: updateComposerDraft(state.composerDrafts, state.chats, chatId, update)
     }))
   }
   const setValue = (next: string | ((current: string) => string)): void => {
-    if (hosted) {
-      hosted.onChange(typeof next === 'function' ? next(hosted.value) : next)
-      return
-    }
-    voice.interrupt()
+    if (!hosted) voice.interrupt()
     updateDraft((current) => ({
       ...current,
       value: typeof next === 'function' ? next(current.value) : next
@@ -189,7 +192,8 @@ export function Composer({
     if (submittingRef.current || (!text && images.length === 0)) return
     if (hosted) {
       // The server acknowledges admission, not completion. Keep the draft until then.
-      if (!hosted.disabled && !hosted.pending) await onSend(text)
+      if (!hosted.disabled && !hosted.pending && (!images.length || allowImages))
+        await onSend(text, images.length ? images : undefined)
       return
     }
     if (toBotId) {
@@ -346,7 +350,11 @@ export function Composer({
   // composer doesn't own (a subagent's run is driven by its parent), and a Stop
   // button that does nothing is worse than none. Fall through to a disabled Send.
   const showStop = !!sending && !!onStop && !value.trim() && images.length === 0
-  const canSend = !hosted?.disabled && !hosted?.pending && (!!value.trim() || images.length > 0)
+  const canSend =
+    !hosted?.disabled &&
+    !hosted?.pending &&
+    (!images.length || allowImages) &&
+    (!!value.trim() || images.length > 0)
 
   return (
     <div className="composer-gutter bg-bg px-4 pb-1.5">
@@ -372,13 +380,13 @@ export function Composer({
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('Files')) {
             e.preventDefault()
-            if (!hosted) setDragging(true)
+            if (allowImages && !hosted?.pending) setDragging(true)
           }
         }}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false)
         }}
-        onDrop={hosted ? (event) => event.preventDefault() : onDrop}
+        onDrop={allowImages && !hosted?.pending ? onDrop : (event) => event.preventDefault()}
         // `sq-frame`, not `sq`: the controls row below renders popovers
         // (model, mode, effort, context, usage) that open upward, well outside
         // this box. `.sq` masks, and a mask clips descendants, so it would erase
@@ -517,7 +525,7 @@ export function Composer({
               })
             }}
             onKeyDown={onKeyDown}
-            onPaste={hosted ? undefined : onPaste}
+            onPaste={allowImages && !hosted?.pending ? onPaste : undefined}
             onScroll={() => {
               syncMirrorScroll()
             }}
@@ -531,18 +539,21 @@ export function Composer({
               control, which against the row's px-2.5 puts each label's first
               glyph exactly on the textarea's px-4 text column. */}
           <div className="flex min-w-0 flex-wrap items-center gap-1">
+            {allowImages && (
+              <button
+                type="button"
+                disabled={hosted?.pending}
+                onClick={() => fileRef.current?.click()}
+                title={t('composer.attachImages')}
+                className="press-scale flex h-6 shrink-0 items-center justify-center sq sq-md rounded-md px-1.5 text-text-muted hover:bg-white/5 hover:text-text"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            )}
             {hosted ? (
               hosted.controls
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  title={t('composer.attachImages')}
-                  className="press-scale flex h-6 shrink-0 items-center justify-center sq sq-md rounded-md px-1.5 text-text-muted hover:bg-white/5 hover:text-text"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
                 <ModelPicker />
                 {variant === 'session' && <AgentPicker />}
                 <ThinkingPicker />
@@ -699,7 +710,7 @@ export function Composer({
           {error}
         </p>
       )}
-      {!hosted && (
+      {allowImages && (
         <input
           ref={fileRef}
           type="file"

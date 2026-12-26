@@ -12,18 +12,22 @@ import { partsToContent } from '../../shared/parts'
 import { isVisibleQueueItem } from '../../shared/queue'
 import { getDb } from '../db/database'
 import * as repo from '../db/repo'
+import { chatBot } from '../db/bots'
+import { disposeSession } from '../services/browser'
+import { killSessionBackground } from '../harness/tools'
+import { validateForwardedImages } from '../services/attachments'
 import {
   enqueuePrompt,
   automationSnapshot,
   notifyAutomation,
   deliveryQueue
 } from '../services/automation'
-import { sessionBusy, stopTurn, queuePaused } from '../services/turn-state'
-import { cancelSubagentRunsFor } from '../services/subagent-stream'
+import { sessionBusy, stopTurn, queuePaused, resumeQueue } from '../services/turn-state'
+import { cancelSubagentRunsFor, listRunningSubagents } from '../services/subagent-stream'
 import { cancelToolCallsFor } from '../services/tool-runs'
 import { connectVerifiedProvider } from '../services/provider-connect'
 import { refreshSkills } from '../services/skills'
-import { upload, installProject } from './files'
+import { upload, installProject, transfer, receive } from './files'
 import {
   accounts,
   authorize,
@@ -61,7 +65,7 @@ const setupInput = z.object({
     })
     .optional()
 })
-const inputSchema = z.union([action, setupInput, upload, callback])
+const inputSchema = z.union([action, setupInput, upload, callback, transfer])
 const root = () => join(homedir(), 'projects')
 
 async function configure(input: z.infer<typeof setupInput>): Promise<HostReply> {
@@ -125,21 +129,38 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
     await useAccount(input.id)
     return {}
   }
-  const chats = repo
-    .listChats()
-    .filter(
-      (c) =>
-        c.kind === 'main' &&
-        c.workspacePath &&
-        dirname(c.workspacePath) === root() &&
-        projectName.safeParse(basename(c.workspacePath)).success
-    )
+  if (
+    input.op === 'beginUpload' ||
+    input.op === 'uploadBatch' ||
+    input.op === 'finishUpload' ||
+    input.op === 'abortUpload'
+  ) {
+    const result = await receive(root(), input)
+    if (!result) return {}
+    if ('ticket' in result) return result
+    return {
+      session: repo.createChat({ workspacePath: result.workspacePath, title: uniqueSlug() }).id
+    }
+  }
+  const all = repo.listChats()
+  const chats = all.filter(
+    (c) =>
+      c.kind === 'main' &&
+      c.workspacePath &&
+      dirname(c.workspacePath) === root() &&
+      projectName.safeParse(basename(c.workspacePath)).success
+  )
   const settings = repo.getSettings()
   if (input.op === 'list')
     return {
       configured:
         !!getDb().prepare('SELECT 1 FROM hosting_state WHERE id=?').get('configured') ||
         !!chats.length,
+      projects: repo
+        .listProjectOrder()
+        .filter((path) => dirname(path) === root() && projectName.safeParse(basename(path)).success)
+        .map((path) => basename(path)),
+      supportsImages: true,
       model: settings.activeModel,
       accounts: accounts(),
       providerId: settings.activeProviderId,
@@ -154,7 +175,8 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
     const workspacePath =
       input.op === 'upload' ? await installProject(root(), input) : join(root(), input.project)
     const existing = chats.filter((c) => c.workspacePath === workspacePath)
-    if (input.op === 'create' && !existing.length) throw Error('missing')
+    if (input.op === 'create' && !repo.listProjectOrder().includes(workspacePath))
+      throw Error('missing')
     if ((await fs.realpath(workspacePath)) !== workspacePath) throw Error('missing')
     const worktree =
       input.op === 'create' && settings.autoWorkstream ? { mode: 'new' as const } : undefined
@@ -166,10 +188,46 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
       }).id
     }
   }
+  if (input.op === 'deleteSessions') {
+    const workspacePath = join(root(), input.project)
+    const ids = new Set(input.ids)
+    if (chats.filter((c) => ids.has(c.id) && c.workspacePath === workspacePath).length !== ids.size)
+      throw Error('missing')
+    const affected = all.filter((c) => ids.has(c.id) || (c.parentId && ids.has(c.parentId)))
+    const db = getDb()
+    db.transaction(() => {
+      const queued = db.prepare("SELECT 1 FROM queue WHERE chat_id=? AND state!='failed' LIMIT 1")
+      if (
+        listRunningSubagents().some((run) => run.parentChatId && ids.has(run.parentChatId)) ||
+        affected.some((c) => sessionBusy(c.id) || chatBot(c.id) || queued.get(c.id))
+      )
+        throw Error('busy')
+      // Removing history must never remove an uncommitted checkout or the project's + button.
+      for (const id of ids) repo.removeChat(id)
+      repo.ensureProject(workspacePath)
+    })()
+    for (const c of affected) {
+      if (queuePaused(c.id)) resumeQueue(c.id)
+      killSessionBackground(c.id)
+      disposeSession(c.id)
+    }
+    return {}
+  }
   const id = input.session
   if (!id) throw Error('missing')
   const chat = chats.find((c) => c.id === id)
   if (!chat) throw Error('missing')
+  if (input.op === 'rename') {
+    repo.renameChat(id, input.title)
+    return {}
+  }
+  if (input.op === 'removeQueued') {
+    const item = repo.listQueue(id).find((q) => q.id === input.id && isVisibleQueueItem(q))
+    if (!item) throw Error('missing')
+    repo.removeQueueItem(item.id)
+    notifyAutomation(id)
+    return {}
+  }
   if (input.op === 'useProvider') {
     await useAccount(input.id, chat.id)
     return {}
@@ -183,19 +241,29 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
   }
   if (input.op === 'send') {
     if (!settings.activeProviderId) throw Error('provider')
-    if ((await fs.realpath(chat.workspacePath!)) !== chat.workspacePath) throw Error('missing')
+    if (input.images?.length) {
+      try {
+        validateForwardedImages(input.images)
+      } catch {
+        throw Error('images')
+      }
+    }
+    if ((await fs.realpath(chat.workspacePath!)) !== chat.workspacePath || !repo.getChat(id))
+      throw Error('missing')
     const db = getDb()
     db.transaction(() => {
       if (
         db.prepare('INSERT OR IGNORE INTO hosting_state(id) VALUES (?)').run(input.requestId)
           .changes
       )
-        enqueuePrompt(id, input.text)
+        enqueuePrompt(id, input.text, input.images)
     })()
     return {}
   }
   const live = automationSnapshot().find((s) => s.sessionId === id)
+  const queue = deliveryQueue(id).filter(isVisibleQueueItem)
   return {
+    supportsImages: true,
     session: id,
     accounts: accounts(),
     providerId: chat.providerId ?? settings.activeProviderId,
@@ -204,16 +272,29 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
     paused: queuePaused(id),
     messages: getDb()
       .prepare(
-        `SELECT m.id, m.role, substr(m.content,1,32000) AS content,
+        `SELECT m.id, m.role, m.created_at AS createdAt, substr(m.content,1,32000) AS content,
+        CASE WHEN m.role='user' AND json_valid(m.parts) THEN
+          (SELECT json_group_array(coalesce(json_extract(value,'$.name'),'image')) FROM json_each(m.parts) WHERE json_extract(value,'$.type')='image')
+        END AS names,
         (SELECT substr(q.error,1,500) FROM queue q WHERE q.chat_id=m.chat_id AND q.message_id=m.id AND q.state='failed' LIMIT 1) AS failure
         FROM messages m WHERE m.chat_id=? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 100`
       )
       .all(id)
-      .reverse() as HostReply['messages'],
+      .reverse()
+      .map((row) => {
+        const { names, ...message } = row as {
+          names: string | null
+          id: string
+          role: string
+          content: string
+        }
+        return { ...message, attachments: names ? JSON.parse(names) : undefined }
+      }),
     live: live ? partsToContent(live.parts).slice(-32000) : '',
-    queue: deliveryQueue(id)
-      .filter(isVisibleQueueItem)
-      .map((q) => q.content.slice(0, 500))
+    queueIds: queue.map((q) => q.id),
+    queue: queue.map(
+      (q) => q.content.slice(0, 500) || q.images?.map((i) => i.name).join(', ') || ''
+    )
   }
 }
 
@@ -240,12 +321,16 @@ export async function startHostedRuntime(): Promise<void> {
       const result = await handleHostedRequest(JSON.parse(bytes.toString()))
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result))
     } catch (error) {
-      const status =
-        (error as NodeJS.ErrnoException).code === 'EEXIST'
-          ? 409
-          : error instanceof Error && error.message === 'provider'
-            ? 422
-            : 400
+      const code = (error as NodeJS.ErrnoException).code
+      let status = 400
+      if (code === 'EEXIST') status = 409
+      else if (code === 'ENOSPC') status = 507
+      else if (error instanceof Error) {
+        if (error.message === 'busy') status = 423
+        if (error.message === 'uploadBusy') status = 429
+        if (error.message === 'images') status = 415
+        if (error.message === 'provider') status = 422
+      }
       res.writeHead(status).end('{}')
     }
   })

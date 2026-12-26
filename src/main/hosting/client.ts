@@ -1,11 +1,12 @@
 import { app, safeStorage, dialog } from 'electron'
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { z } from 'zod'
 import * as repo from '../db/repo'
 import { exportGlobalSkills } from '../services/skills'
 import {
   serverSchema,
+  projectName,
   subscriptionIds,
   type ServerAccount,
   clientAction,
@@ -13,7 +14,7 @@ import {
   type Host,
   type HostReply
 } from '../../shared/hosting'
-import { snapshot } from './files'
+import { snapshot, SnapshotError } from './files'
 import { post } from './transport'
 import { openApproval } from './signin'
 
@@ -82,16 +83,43 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
   const host = read().find((h) => h.id === id)
   if (!host) throw Error('missing')
   const parsed = clientAction.safeParse(value)
-  if (!parsed.success) throw Error('invalid')
+  if (!parsed.success)
+    throw Error(
+      parsed.error.issues.some((i) => i.path.includes('images')) ? 'imageLimit' : 'invalid'
+    )
   const input = parsed.data
+  const token = safeStorage.decryptString(Buffer.from(host.token, 'base64'))
   let body: unknown = input
   if (input.op === 'upload') {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
     if (result.canceled || !result.filePaths.length) return { canceled: true }
+    const selected = result.filePaths[0]
+    const project = input.project ?? basename(selected)
+    if (!projectName.safeParse(project).success)
+      return { uploadIssue: { reason: 'name', path: project } }
+    const send = (operation: unknown) => post(host.address, id, operation, token)
+    let ticket: string | undefined
     try {
-      body = await snapshot(result.filePaths[0])
-    } catch {
-      throw Error('snapshot')
+      const state = replySchema.parse(await send({ op: 'list' }))
+      if ((state.projects ?? state.sessions?.map((s) => s.project))?.includes(project))
+        return { uploadIssue: { reason: 'duplicate', path: project } }
+      if (!state.projects) {
+        if (!/^[a-zA-Z0-9_][a-zA-Z0-9_. -]{0,119}$/.test(project))
+          return { uploadIssue: { reason: 'name', path: project } }
+        return replySchema.parse(await send(await snapshot(selected, project)))
+      }
+      const started = await send({ op: 'beginUpload', project })
+      ticket = z.object({ ticket: z.string().uuid() }).parse(started).ticket
+      await snapshot(selected, project, async (files) => {
+        await send({ op: 'uploadBatch', ticket, files })
+      })
+      return replySchema.parse(await send({ op: 'finishUpload', ticket }))
+    } catch (error) {
+      if (ticket) await send({ op: 'abortUpload', ticket }).catch(() => {})
+      if (error instanceof SnapshotError) return { uploadIssue: error.issue }
+      if (error instanceof Error && error.message === 'hosting:409')
+        return { uploadIssue: { reason: 'duplicate', path: project } }
+      throw error
     }
   }
   if (input.op === 'setup') {
@@ -137,7 +165,6 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
       })
     }
   }
-  const token = safeStorage.decryptString(Buffer.from(host.token, 'base64'))
   if (input.op === 'cancelAuthorization') {
     const key = id + input.id
     listeners.get(key)?.()

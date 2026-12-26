@@ -38,6 +38,7 @@ function loadLogo(): Promise<HTMLImageElement> {
 }
 
 export interface CanvasTranscriptProps {
+  hosted?: boolean
   transparent?: boolean
   messages: Message[]
   streaming: MessagePart[] | null
@@ -49,6 +50,7 @@ export interface CanvasTranscriptProps {
 }
 
 export function CanvasTranscript({
+  hosted = false,
   transparent = false,
   messages,
   streaming,
@@ -130,10 +132,12 @@ export function CanvasTranscript({
               : context.now - Math.max(0, Date.now() - activityStartedAt),
           botUsername: ownBot?.username,
           streamingBot: speaker,
-          bots,
-          subagentIds: new Set(chats.filter((chat) => chat.kind === 'sub').map((chat) => chat.id)),
-          queue,
-          queueLoaded,
+          bots: hosted ? [] : bots,
+          subagentIds: hosted
+            ? new Set<string>()
+            : new Set(chats.filter((chat) => chat.kind === 'sub').map((chat) => chat.id)),
+          queue: hosted ? [] : queue,
+          queueLoaded: !hosted && queueLoaded,
           botAvatar: botAvatarUrl,
           canCancel: (part) => {
             if (part.tool === 'task') return Boolean(part.subChatId)
@@ -147,6 +151,7 @@ export function CanvasTranscript({
       )
     },
     [
+      hosted,
       messages,
       streaming,
       activityStartedAt,
@@ -163,6 +168,7 @@ export function CanvasTranscript({
   )
 
   const onAction = (action: HitAction): void => {
+    if (hosted) return
     if (
       action.type === 'edit-prompt' ||
       action.type === 'resend-prompt' ||
