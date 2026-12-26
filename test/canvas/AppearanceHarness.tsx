@@ -53,6 +53,10 @@ export function setEngineeringState(patch: Partial<EngineeringState>): void {
   engineeringChanged()
 }
 Object.assign(window.roxy, {
+  hosting: {
+    list: async () => [],
+    subscriptions: async () => []
+  } satisfies Pick<typeof window.roxy.hosting, 'list' | 'subscriptions'>,
   cheat: {
     state: async () => structuredClone(cheatState),
     update: async (patch) => {
