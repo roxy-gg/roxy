@@ -3,6 +3,7 @@ import {
   Bell,
   Cable,
   DatabaseBackup,
+  Server,
   GitBranch,
   Globe,
   Image,
@@ -40,6 +41,7 @@ export const SETTINGS_GROUPS = [
       { id: 'mcp-tunnel', label: 'mcpTunnel.heading', icon: Cable },
       { id: 'engineering', label: 'engineering.heading', icon: ScanEye },
       { id: 'cheat', label: 'cheat.title', icon: ScanLine },
+      { id: 'hosting', label: 'hosting.heading', icon: Server },
       { id: 'backup', label: 'settings.backup.heading', icon: DatabaseBackup }
     ]
   },

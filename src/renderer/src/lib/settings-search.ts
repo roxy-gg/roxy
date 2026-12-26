@@ -113,6 +113,12 @@ export const SETTINGS_SEARCH = [
     terms: ['engineering.toggle', 'engineering.downloadInstall']
   },
   {
+    section: 'hosting',
+    title: 'hosting.heading',
+    description: 'hosting.description',
+    terms: ['hosting.connect', 'hosting.bring']
+  },
+  {
     section: 'backup',
     title: 'settings.backup.heading',
     description: 'settings.backup.description',

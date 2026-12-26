@@ -30,6 +30,13 @@ import type { NotificationSoundLibrary } from '../shared/notification-sounds'
  * to an ipcMain.handle channel registered in src/main/ipc/index.ts.
  */
 const roxy: RoxyApi = {
+  hosting: {
+    subscriptions: () => ipcRenderer.invoke(CHANNELS.hostingSubscriptions),
+    list: () => ipcRenderer.invoke(CHANNELS.hostingList),
+    pair: (name, address, key) => ipcRenderer.invoke(CHANNELS.hostingPair, name, address, key),
+    forget: (id) => ipcRenderer.invoke(CHANNELS.hostingForget, id),
+    call: (id, action) => ipcRenderer.invoke(CHANNELS.hostingCall, id, action)
+  },
   cheat: {
     state: () => ipcRenderer.invoke(CHANNELS.cheatState),
     update: (patch) => ipcRenderer.invoke(CHANNELS.cheatUpdate, patch),

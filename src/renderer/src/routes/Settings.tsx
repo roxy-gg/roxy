@@ -32,6 +32,7 @@ import { PageShell } from '../components/PageShell'
 import { CookiePanel } from '../components/CookiePanel'
 import { ProxyPanel } from '../components/ProxyPanel'
 import { ConfigBackup } from '../components/ConfigBackup'
+import { HostingSettings } from '../components/HostingSettings'
 import { ActivitySection } from '../components/ActivitySection'
 import { ProviderSetup, AddAccount } from './onboarding/ProviderStep'
 import { ProviderAccount } from '../components/ProviderAccount'
@@ -983,6 +984,12 @@ export default function Settings(): JSX.Element {
           <CodeHosts />
         </section>
 
+        {panel === 'hosting' && (
+          <section id="settings-hosting-panel" aria-labelledby="settings-hosting">
+            <h2 className={SECTION_HEADING}>{t('hosting.heading')}</h2>
+            <HostingSettings />
+          </section>
+        )}
         <section
           id="settings-backup-panel"
           role="region"

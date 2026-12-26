@@ -201,7 +201,7 @@ export function WorkstreamStrip(): JSX.Element | null {
  * composer, so the strip reads as the composer's footer rather than a stray row
  * pinned to the left.
  */
-function StripRow({ children }: { children: React.ReactNode }): JSX.Element {
+export function StripRow({ children }: { children: React.ReactNode }): JSX.Element {
   return (
     <div className="shrink-0 px-4 pb-2.5 text-xs">
       <div className="mx-auto flex max-w-3xl items-center gap-1 px-1">{children}</div>

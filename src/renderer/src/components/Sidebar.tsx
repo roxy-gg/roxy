@@ -7,6 +7,8 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { HostedProjects, ProjectPicker } from './HostedProjects'
+import { useHosting, showHosted } from '../lib/hosting'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useMotion } from '../lib/motion'
@@ -139,7 +141,13 @@ export function Sidebar(): JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const chats = useRoxyStore((s) => s.chats)
-  const activeChatId = useRoxyStore((s) => s.activeChatId)
+  const localId = useRoxyStore((s) => s.activeChatId)
+  const hasHosts = useHosting((s) => s.servers.length > 0)
+  const hosted = useHosting((s) => s.active)
+  const activeChatId = hosted ? null : localId
+  useEffect(() => {
+    showHosted(null)
+  }, [localId])
   const selectChat = useRoxyStore((s) => s.selectChat)
   const gitStatus = useRoxyStore((s) => s.gitStatus)
   const forgeStatus = useRoxyStore((s) => s.forgeStatus)
@@ -516,7 +524,7 @@ export function Sidebar(): JSX.Element {
             <PanelLeftOpen className="h-4 w-4" />
           </button>
           <button
-            onClick={newSession}
+            onClick={hasHosts ? () => setRailed(false) : newSession}
             title={t('sidebar.newProject')}
             className="press-scale flex h-8 w-8 items-center justify-center sq sq-lg rounded-lg text-text-muted hover:bg-white/5 hover:text-text"
           >
@@ -524,6 +532,7 @@ export function Sidebar(): JSX.Element {
           </button>
         </div>
         <BotsSection rail />
+        <HostedProjects rail />
         <div className="mb-3 mt-auto flex flex-col items-center gap-1">
           <button
             onClick={() => navigate(tunnelLive ? '/settings/mcp-tunnel' : '/settings')}
@@ -576,13 +585,17 @@ export function Sidebar(): JSX.Element {
       </div>
 
       <div className="px-3">
-        <button
-          onClick={newSession}
-          title={t('sidebar.newProjectTitle')}
-          className="press-scale flex h-9 w-full items-center justify-center gap-2 sq sq-lg rounded-lg bg-white text-sm font-medium text-black hover:bg-white/90"
-        >
-          <FolderOpen className="h-4 w-4" /> {t('sidebar.newProject')}
-        </button>
+        {hasHosts ? (
+          <ProjectPicker local={newSession} />
+        ) : (
+          <button
+            onClick={newSession}
+            title={t('sidebar.newProjectTitle')}
+            className="press-scale flex h-9 w-full items-center justify-center gap-2 sq sq-lg rounded-lg bg-white text-sm font-medium text-black hover:bg-white/90"
+          >
+            <FolderOpen className="h-4 w-4" /> {t('sidebar.newProject')}
+          </button>
+        )}
         <BotsSection />
       </div>
 
@@ -591,7 +604,7 @@ export function Sidebar(): JSX.Element {
           <div className="mb-2 flex items-center px-1">
             <span className="text-xs font-medium text-text-muted">{t('sidebar.projects')}</span>
           </div>
-          {projects.length === 0 ? (
+          {!hasHosts && projects.length === 0 ? (
             <p className="px-1 text-xs text-text-subtle">{t('sidebar.empty')}</p>
           ) : (
             <div className="flex flex-col gap-2">
@@ -761,7 +774,10 @@ export function Sidebar(): JSX.Element {
                                     />
                                   ) : (
                                     <button
-                                      onClick={() => selectChat(chat.id)}
+                                      onClick={() => {
+                                        showHosted(null)
+                                        void selectChat(chat.id)
+                                      }}
                                       onDoubleClick={() => beginRename(chat)}
                                       title={sessionRowTitle(chat, status?.titles ?? [], t)}
                                       className="min-w-0 flex-1 text-left"
@@ -910,7 +926,10 @@ export function Sidebar(): JSX.Element {
                                             />
                                           ) : (
                                             <button
-                                              onClick={() => selectChat(sub.id)}
+                                              onClick={() => {
+                                                showHosted(null)
+                                                void selectChat(sub.id)
+                                              }}
                                               onDoubleClick={() => beginRename(sub)}
                                               title={sub.title}
                                               className="min-w-0 flex-1 truncate text-left"
@@ -956,6 +975,7 @@ export function Sidebar(): JSX.Element {
               })}
             </div>
           )}
+          <HostedProjects />
         </section>
       </div>
 

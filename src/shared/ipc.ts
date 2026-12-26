@@ -1,5 +1,10 @@
 /** IPC channel names shared by the preload bridge and the main-process handlers. */
 export const CHANNELS = {
+  hostingList: 'hosting:list',
+  hostingSubscriptions: 'hosting:subscriptions',
+  hostingPair: 'hosting:pair',
+  hostingForget: 'hosting:forget',
+  hostingCall: 'hosting:call',
   cheatState: 'cheat:state',
   cheatChanged: 'cheat:changed',
   cheatUpdate: 'cheat:update',

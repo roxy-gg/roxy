@@ -1,13 +1,16 @@
 import { memo } from 'react'
 import { Sidebar } from '../components/Sidebar'
 import { ChatView } from '../components/ChatView'
+import { HostedChat } from '../components/HostedProjects'
+import { useHosting } from '../lib/hosting'
 import { BackgroundFrame } from '../components/BackgroundFrame'
 
 function Chat(): JSX.Element {
+  const hosted = useHosting((s) => s.active)
   return (
     <BackgroundFrame>
       <Sidebar />
-      <ChatView />
+      {hosted ? <HostedChat key={hosted.host.id + hosted.session} target={hosted} /> : <ChatView />}
     </BackgroundFrame>
   )
 }

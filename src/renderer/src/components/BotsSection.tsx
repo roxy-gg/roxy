@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Plus, Settings, Trash2 } from 'lucide-react'
 import { useRoxyStore } from '../lib/store'
+import { showHosted, useHosting } from '../lib/hosting'
 import { cn } from '../lib/cn'
 import { BotAvatar } from './BotAvatar'
 import { Button } from './ui'
@@ -18,7 +19,8 @@ import {
 export function BotsSection({ rail = false }: { rail?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const bots = useRoxyStore((s) => s.bots)
-  const active = useRoxyStore((s) => s.activeChatId)
+  const local = useRoxyStore((s) => s.activeChatId)
+  const active = useHosting((s) => s.active) ? null : local
   const running = useRoxyStore((s) => s.runningAutomation)
   const selectChat = useRoxyStore((s) => s.selectChat)
   const createBot = useRoxyStore((s) => s.createBot)
@@ -153,6 +155,7 @@ export function BotsSection({ rail = false }: { rail?: boolean }): JSX.Element {
                 suppressClick.current = false
                 return
               }
+              showHosted(null)
               void selectChat(bot.chatId)
             }}
             onContextMenu={(e) => {

@@ -28,7 +28,7 @@ import { cn } from '../lib/cn'
  * hidden`, so "hangs off" means "is silently cut". `width` is the menu's width
  * in px and must match the class it renders with.
  */
-function usePopover(
+export function usePopover(
   width: number,
   side: 'top' | 'bottom' = 'top'
 ): {
@@ -126,7 +126,7 @@ export const triggerClass =
  * `flex-col` + `overflow-y-auto` let the `maxHeight` the anchor computes turn a
  * tall list into a scrolling one instead of one that runs off the top.
  */
-const popoverClass =
+export const popoverClass =
   'animate-pop-in absolute bottom-full z-50 mb-2 flex flex-col overflow-y-auto sq-frame sq-xl sq-fill-elevated sq-ring edge edge-strong edge-panel rounded-xl border border-border bg-elevated shadow-float origin-bottom-left'
 /** The same menu, opening DOWNWARD — for pickers that sit in a side panel. */
 const popoverDownClass =

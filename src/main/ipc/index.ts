@@ -1940,6 +1940,26 @@ export function registerIpc(): void {
   const requireRenderer = (event: Electron.IpcMainInvokeEvent): void => {
     if (!trustedWallpaper(event)) throw new Error('Untrusted renderer')
   }
+  ipcMain.handle(CHANNELS.hostingList, async (event) => {
+    requireRenderer(event)
+    return (await import('../hosting/client')).list()
+  })
+  ipcMain.handle(CHANNELS.hostingSubscriptions, async (event) => {
+    requireRenderer(event)
+    return (await import('../hosting/client')).subscriptions()
+  })
+  ipcMain.handle(CHANNELS.hostingPair, async (event, name, address, key) => {
+    requireRenderer(event)
+    return (await import('../hosting/client')).pair(name, address, key)
+  })
+  ipcMain.handle(CHANNELS.hostingForget, async (event, id) => {
+    requireRenderer(event)
+    return (await import('../hosting/client')).forget(id)
+  })
+  ipcMain.handle(CHANNELS.hostingCall, async (event, id, action) => {
+    requireRenderer(event)
+    return (await import('../hosting/client')).call(id, action)
+  })
   ipcMain.handle(CHANNELS.tunnelStart, (event) => {
     requireRenderer(event)
     return startTunnel()
