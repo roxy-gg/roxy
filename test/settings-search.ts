@@ -67,6 +67,7 @@ async function main(): Promise<void> {
     pages.map((page) => page.section).sort(),
     'the search index and actual settings navigation must cover the same sections'
   )
+  assert.equal(search('ai video')[0].entry.target, 'settings-video-title')
   assert.equal(search('cheat')[0].entry.target, 'settings-cheat-title')
   assert.equal(search('replay onboarding')[0].entry.target, 'settings-onboarding-title')
   for (const entry of SETTINGS_SEARCH) {

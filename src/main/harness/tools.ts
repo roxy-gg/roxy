@@ -1,4 +1,5 @@
 import { runCheatTool, cheatTurn } from '../services/cheat'
+import { runVideoTool } from '../services/video'
 import { runEngineeringTool, engineeringTurn } from '../services/engineering-tools'
 /**
  * The agent tool layer — the capabilities that make Roxy powerful. Each tool
@@ -311,6 +312,19 @@ export async function runTool(
         return await runBotTool(name, input, ctx)
       case 'change_session_metadata':
         return await runSetSessionMetadata(input, ctx.sessionId)
+      case 'animation_start':
+      case 'animation_components':
+      case 'animation_add':
+      case 'animation_art':
+      case 'animation_art_add':
+      case 'animation_music':
+      case 'animation_sfx':
+      case 'animation_sound':
+      case 'animation_check':
+      case 'animation_render':
+      case 'video_generate':
+      case 'video_download':
+        return await runVideoTool(name, input, ctx.cwd, ctx.onChunk, ctx.signal)
       case 'lsp':
         return await untilAborted(ctx.signal, () =>
           runLspTool(str(input.path ?? input.file), ctx.cwd)

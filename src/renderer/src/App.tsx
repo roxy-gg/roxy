@@ -6,6 +6,7 @@ import Onboarding from './routes/Onboarding'
 import Chat from './routes/Chat'
 import Integrations from './routes/Integrations'
 import Settings from './routes/Settings'
+import { VideoConfirm } from './components/VideoConfirm'
 
 function Splash(): JSX.Element {
   return (
@@ -117,6 +118,7 @@ export default function App(): JSX.Element {
   return (
     <HashRouter>
       <AppRoutes onboarded={onboarded} />
+      <VideoConfirm />
     </HashRouter>
   )
 }

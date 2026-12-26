@@ -44,6 +44,8 @@
     "icons:providers": "node script/copy-provider-icons.mjs",
     "smoke:engineering": "node test/engineering-tools.mjs && node test/engineering-agent.mjs",
     "smoke:cheat": "node test/cheat.mjs",
+    "smoke:video": "node test/video.mjs",
+    "smoke:video-ui": "electron test/canvas/video-smoke.cjs",
     "smoke:cheat-ui": "electron test/canvas/cheat-smoke.cjs",
     "smoke:cheat-dll": "node test/cheat-dll.mjs",
     "smoke:engineering-live": "node test/engineering-live.mjs",

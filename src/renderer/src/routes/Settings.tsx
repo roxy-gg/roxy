@@ -1,5 +1,6 @@
 import { EngineeringTools } from '../components/EngineeringTools'
 import { CheatTools } from '../components/CheatTools'
+import { VideoTools } from '../components/VideoTools'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation, Trans } from 'react-i18next'
@@ -527,6 +528,14 @@ export default function Settings(): JSX.Element {
           hidden={panel !== 'mcp-tunnel'}
         >
           {(visited.has('mcp-tunnel') || panel === 'mcp-tunnel') && <McpTunnel />}
+        </div>
+        <div
+          id="settings-video-panel"
+          role="region"
+          aria-labelledby="settings-video"
+          hidden={panel !== 'video'}
+        >
+          {(visited.has('video') || panel === 'video') && <VideoTools active={panel === 'video'} />}
         </div>
         <div
           id="settings-engineering-panel"
