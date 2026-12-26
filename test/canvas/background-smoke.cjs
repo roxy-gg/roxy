@@ -834,6 +834,7 @@ async function run() {
       'MCP Tunnel',
       'Reverse Engineering Tools',
       'Cheat Engineering Tools',
+      'Animation Tools',
       'Server Hosting',
       'Backup & restore',
       'Accounts',
