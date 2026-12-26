@@ -1,4 +1,5 @@
 import type { CheatState } from '../shared/cheat'
+import type { VideoState } from '../shared/video'
 import type { EngineeringState } from '../shared/engineering-tools'
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
@@ -36,6 +37,19 @@ const roxy: RoxyApi = {
     pair: (name, address, key) => ipcRenderer.invoke(CHANNELS.hostingPair, name, address, key),
     forget: (id) => ipcRenderer.invoke(CHANNELS.hostingForget, id),
     call: (id, action) => ipcRenderer.invoke(CHANNELS.hostingCall, id, action)
+  },
+  video: {
+    state: (catalog) => ipcRenderer.invoke(CHANNELS.videoState, catalog),
+    update: (patch) => ipcRenderer.invoke(CHANNELS.videoUpdate, patch),
+    install: () => ipcRenderer.invoke(CHANNELS.videoInstall),
+    cancelInstall: () => ipcRenderer.invoke(CHANNELS.videoInstallCancel),
+    confirm: (id, approved) => ipcRenderer.invoke(CHANNELS.videoConfirm, id, approved),
+    onChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, state: VideoState): void =>
+        callback(state)
+      ipcRenderer.on(CHANNELS.videoChanged, handler)
+      return () => ipcRenderer.removeListener(CHANNELS.videoChanged, handler)
+    }
   },
   cheat: {
     state: () => ipcRenderer.invoke(CHANNELS.cheatState),

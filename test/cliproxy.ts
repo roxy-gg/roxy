@@ -60,6 +60,7 @@ import {
   status,
   stop
 } from '../src/main/services/cliproxy'
+import { listModels } from '../src/main/services/models'
 
 let pass = 0
 const fails: string[] = []
@@ -196,6 +197,12 @@ async function main(): Promise<void> {
   check('request routing rejects another account prefix', crossAccountRejected)
   const scopedModels = await listConnectionModels(first.id)
   check('per-file catalog is populated for a synthetic Codex account', scopedModels.length > 0)
+  const codexModels = await listModels(first.id)
+  check(
+    'ChatGPT models report image input, so the agent can look at its own stills',
+    codexModels.some((m) => m.imageInput === true),
+    codexModels.map((m) => `${m.id}=${m.imageInput}`).join()
+  )
   check(
     'per-file catalog returns bare model ids',
     scopedModels.every((m) => !m.id.startsWith('roxy-'))

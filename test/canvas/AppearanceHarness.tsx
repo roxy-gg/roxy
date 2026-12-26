@@ -4,6 +4,9 @@ import {
   type EngineeringState
 } from '../../src/shared/engineering-tools'
 import { cheatPreferences, type CheatState } from '../../src/shared/cheat'
+import { videoPreferences, type VideoState } from '../../src/shared/video'
+import { createRoot } from 'react-dom/client'
+import { VideoConfirm } from '../../src/renderer/src/components/VideoConfirm'
 import './BackgroundHarness'
 import { aggregateActivityDays } from '../../src/shared/activity'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -35,6 +38,40 @@ export function setCheatState(patch: Partial<CheatState>): void {
   cheatState = { ...cheatState, ...patch }
   for (const callback of cheatCallbacks) callback(structuredClone(cheatState))
 }
+const videoCallbacks = new Set<(state: VideoState) => void>()
+let videoState: VideoState = {
+  preferences: videoPreferences(null),
+  engine: { supported: true, installed: false, phase: null, error: null },
+  connected: true,
+  catalogError: false,
+  confirmations: [],
+  models: [
+    {
+      id: 'google/gemini-omni-1.2-flash',
+      name: 'Google: Gemini Omni 1.2 Flash',
+      resolutions: ['720p', '1080p', '4K'],
+      durations: [3, 4, 5, 6, 7, 8, 9, 10],
+      audio: 'always',
+      pricing: {
+        duration_seconds_with_audio: '0.104256',
+        duration_seconds_with_audio_720p: '0.069504'
+      }
+    },
+    {
+      id: 'google/veo-3.1',
+      name: 'Google: Veo 3.1',
+      resolutions: ['720p', '1080p', '4K'],
+      durations: [4, 6, 8],
+      audio: 'toggle',
+      pricing: { duration_seconds_with_audio: '0.40', duration_seconds_without_audio: '0.20' }
+    }
+  ]
+}
+export const videoAnswers: { id: string; approved: boolean }[] = []
+export function setVideoState(patch: Partial<VideoState>): void {
+  videoState = { ...videoState, ...patch }
+  for (const callback of videoCallbacks) callback(structuredClone(videoState))
+}
 let engineeringState: EngineeringState = {
   supported: true,
   unsupported: [],
@@ -57,6 +94,25 @@ Object.assign(window.roxy, {
     list: async () => [],
     subscriptions: async () => []
   } satisfies Pick<typeof window.roxy.hosting, 'list' | 'subscriptions'>,
+  video: {
+    state: async () => structuredClone(videoState),
+    update: async (patch) => {
+      setVideoState({ preferences: videoPreferences({ ...videoState.preferences, ...patch }) })
+      return { ok: true }
+    },
+    install: async () =>
+      setVideoState({ engine: { ...videoState.engine, phase: 'node', error: null } }),
+    cancelInstall: async () =>
+      setVideoState({ engine: { ...videoState.engine, phase: null, error: 'cancelled' } }),
+    confirm: async (id, approved) => {
+      videoAnswers.push({ id, approved })
+      setVideoState({ confirmations: videoState.confirmations.filter((c) => c.id !== id) })
+    },
+    onChanged: (callback) => {
+      videoCallbacks.add(callback)
+      return () => videoCallbacks.delete(callback)
+    }
+  } satisfies typeof window.roxy.video,
   cheat: {
     state: async () => structuredClone(cheatState),
     update: async (patch) => {
@@ -250,4 +306,26 @@ function AppearancePages(): JSX.Element {
       )}
     </div>
   )
+}
+
+/** App owns the approval dialog, and this harness renders Settings without App. */
+export function mountVideoConfirm(): void {
+  const request = {
+    prompt:
+      'Medium close-up, 50mm. A barista pours steamed milk into a ceramic cup at dawn, slow push-in, warm window light, quiet cafe ambience.',
+    model: 'google/veo-3.1',
+    modelName: 'Google: Veo 3.1',
+    format: 'vertical' as const,
+    resolution: '1080p',
+    duration: 6,
+    audio: true
+  }
+  Object.assign(window, { videoAnswers })
+  createRoot(document.body.appendChild(document.createElement('div'))).render(<VideoConfirm />)
+  setVideoState({
+    confirmations: [
+      { ...request, id: 'a', estimate: 2.4 },
+      { ...request, id: 'b', estimate: null }
+    ]
+  })
 }

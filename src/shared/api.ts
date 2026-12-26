@@ -1,6 +1,7 @@
 import type { WorkspaceInspectorApi } from './workspace-inspector'
 import type { NarreteCaptureResult } from './narrete'
 import type { CheatPreferences, CheatResult, CheatSource, CheatState } from './cheat'
+import type { VideoPreferences, VideoResult, VideoState } from './video'
 import type {
   EngineeringPreferences,
   EngineeringResult,
@@ -820,6 +821,17 @@ export type SetWorktreeRootResult =
 
 export interface RoxyApi {
   hosting: import('./hosting').HostingApi
+  video: {
+    /** Pass true to also load the model catalog from OpenRouter. */
+    state(catalog?: boolean): Promise<VideoState>
+    update(patch: Partial<VideoPreferences>): Promise<VideoResult>
+    /** Download the animation engine; progress arrives through onChanged. */
+    install(): Promise<void>
+    cancelInstall(): Promise<void>
+    /** Answer a pending paid generation. */
+    confirm(id: string, approved: boolean): Promise<void>
+    onChanged(callback: (state: VideoState) => void): () => void
+  }
   cheat: {
     state(): Promise<CheatState>
     update(patch: Partial<CheatPreferences>): Promise<CheatResult>

@@ -38,6 +38,13 @@ interface ModelsDevProvider {
 
 let cache: { at: number; data: Record<string, ModelsDevProvider> } | null = null
 
+/** Whose models each subscription exposes, as models.dev names the vendor. */
+const SUBSCRIPTION_VENDOR: Record<string, string> = {
+  'codex-subscription': 'openai',
+  'gemini-subscription': 'google',
+  'claude-subscription': 'anthropic'
+}
+
 interface CopilotModel {
   id: string
   name?: string
@@ -376,13 +383,20 @@ async function listRoxyModels(connectionId: string): Promise<ModelInfo[]> {
  * capability flags are asserted rather than guessed per id.
  */
 async function listSubscriptionModels(providerId: string): Promise<ModelInfo[]> {
-  const models = await listConnectionModels(providerId)
+  // The sidecar does not say whether a model accepts images. models.dev does, under
+  // the vendor's own id; a model it does not know stays unconfirmed.
+  const [models, catalog] = await Promise.all([
+    listConnectionModels(providerId),
+    getCatalog().catch(() => null)
+  ])
+  const known = catalog?.[SUBSCRIPTION_VENDOR[getProviderSeedId(providerId)] ?? '']?.models
   return models
     .map((m) => ({
       id: m.id,
       name: m.name || m.id,
       reasoning: true,
       toolCall: true,
+      imageInput: known?.[m.id]?.modalities?.input?.includes('image'),
       // Priced at $0: the user already paid for the plan, so per-token cost
       // accounting would invent spend that never happens.
       contextLimit: undefined,
