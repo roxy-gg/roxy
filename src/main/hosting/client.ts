@@ -8,6 +8,7 @@ import * as repo from '../db/repo'
 import { exportGlobalSkills } from '../services/skills'
 import {
   serverSchema,
+  gitProvider,
   projectName,
   subscriptionIds,
   type ServerAccount,
@@ -19,6 +20,8 @@ import {
 import { snapshot, SnapshotError } from './files'
 import { post } from './transport'
 import { openApproval } from './signin'
+import { beginDesktopLogin, cancelDesktopLogin, pollDesktopLogin } from './desktop-login'
+import { gitClientId } from './git-auth'
 import { publishFromDesktop, sourceBase } from './repository'
 
 const listeners = new Map<string, () => void>()
@@ -80,6 +83,7 @@ export function subscriptions(hostId?: string): ServerAccount[] {
     }))
 }
 export function forget(id: string): void {
+  cancelDesktopLogin(id)
   for (const [key, close] of listeners)
     if (key.startsWith(id)) {
       close()
@@ -99,6 +103,7 @@ export async function pair(name: string, address: string, key: string): Promise<
   const result = await post(host.address, host.id, { key: match[2] })
   const token = z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }).parse(result).token
   const existing = read()
+  cancelDesktopLogin(host.id)
   save([
     ...existing.filter((h) => h.id !== host.id),
     {
@@ -121,6 +126,12 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
   const input = parsed.data
   const token = safeStorage.decryptString(Buffer.from(host.token, 'base64'))
   const send = (operation: unknown) => post(host.address, id, operation, token)
+  if (input.op === 'signInGit' || input.op === 'signInProvider') {
+    return { attempt: beginDesktopLogin(id, input) }
+  }
+  if (input.op === 'signInStatus') {
+    return { attempt: await pollDesktopLogin(id, input.id, !!input.cancel, send) }
+  }
   if (input.op === 'publishPR') {
     const { session, title } = input
     const state = replySchema.parse(await send({ op: 'list' }))
@@ -166,6 +177,9 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
       })
       if (state.gitTransfer && JSON.stringify(base) !== JSON.stringify(await source()))
         throw new SnapshotError({ reason: 'gitBase', path: project })
+      // Older nodes reject Azure origins rather than falling back to a snapshot.
+      if (!state.gitAccounts && base?.origin?.startsWith('https://dev.azure.com/'))
+        delete base.origin
       const reply = replySchema.parse(await send({ op: 'finishUpload', ticket, base }))
       if (reply.generation && base?.origin?.startsWith('https://github.com/')) {
         try {
@@ -234,6 +248,8 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
   }
   const result = await post(host.address, id, body, token)
   const reply = replySchema.parse(result)
+  if (input.op === 'list')
+    reply.gitOAuth = gitProvider.options.filter((provider) => gitClientId(provider))
   if (input.op === 'deleteProject' && host.checkouts?.[input.generation])
     remember(id, input.generation)
   if (input.op === 'authorize') {

@@ -28,6 +28,19 @@ const branch = z
 // Rebuild the URL from host and slug only. Never serialize .git/config, SSH
 // userinfo, URL parameters, Git helpers, headers, hooks, or local filesystem paths.
 export function cleanOrigin(raw: string): string | undefined {
+  const azure =
+    /^https:\/\/(?:[^/@\s?#]+@)?dev\.azure\.com\/([\w-]+)\/([\w.%-]+)\/_git\/([\w.%-]+)\/?$/i.exec(
+      raw
+        .trim()
+        .replace(
+          /^(?:ssh:\/\/)?git@ssh\.dev\.azure\.com[:/]v3\/([^/]+)\/([^/]+)\//i,
+          'https://dev.azure.com/$1/$2/_git/'
+        )
+    )
+  if (azure) {
+    if (azure.slice(1).some((part) => part === '.' || part === '..' || /%(?!20)/.test(part))) return
+    return `https://dev.azure.com/${azure[1]}/${azure[2]}/_git/${azure[3]}`
+  }
   const m =
     /^https:\/\/(?:[^/@\s?#]+@)?(github\.com|gitlab\.com|bitbucket\.org)\/([\w.-]+(?:\/[\w.-]+)+)\/?$/i.exec(
       raw

@@ -14,6 +14,7 @@ import { listModels, invalidateCopilotModels } from '../services/models'
 import { invalidateCopilotToken } from '../services/llm'
 import { sessionBusy } from '../services/turn-state'
 import { isVisibleQueueItem } from '../../shared/queue'
+import type { installSubscription } from './grants'
 
 export const callback = z.object({
   op: z.literal('callback'),
@@ -70,6 +71,42 @@ export async function complete(input: z.infer<typeof callback>): Promise<void> {
     throw Error('provider')
   login.state = undefined
   await proxy.completeHostedLogin(input.state, input.code)
+}
+
+export async function acceptSubscription({
+  profile,
+  grant,
+  reconnect
+}: z.infer<typeof installSubscription>): Promise<void> {
+  const identity =
+    grant.type === 'github-copilot' ? await copilot.accountIdentity(grant.accessToken) : grant.email
+  const approved = { ...profile, id: '', identity }
+  if (profile.identity && !matchesAccount(profile, approved)) throw Error('provider')
+  const existing = accounts().find((p) =>
+    reconnect ? p.id === reconnect : matchesAccount(approved, p)
+  )
+  if (
+    reconnect &&
+    (!existing ||
+      existing.seedId !== profile.seedId ||
+      (existing.identity && !matchesAccount(approved, existing)))
+  )
+    throw Error('provider')
+  if (existing && !reconnect) throw Error('provider')
+  let id: string
+  if (grant.type === 'github-copilot') {
+    id = repo.storeCopilotCredential(grant, existing?.id, identity).id
+    invalidateCopilotModels(id)
+    invalidateCopilotToken(undefined, id)
+  } else {
+    id = (await proxy.installHostedGrant(profile.seedId, grant, existing?.id)).id
+  }
+  if (!existing) repo.renameProvider(id, profile.name)
+  const models = await listModels(id)
+  const model = models.find((m) => m.id === profile.model)?.id ?? pickDefaultModel(models)
+  if (!model) throw Error('provider')
+  repo.recordRecentModel(id, model)
+  if (!repo.getSettings().activeProviderId) repo.setActiveProvider(id, model)
 }
 
 export async function authorize(profile: Subscription) {

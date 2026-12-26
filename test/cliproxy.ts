@@ -44,6 +44,8 @@ import {
   describeBadDownload,
   ensureRunning,
   installFromFile,
+  installHostedGrant,
+  signInForHost,
   extract,
   listProxyModels,
   localApiKey,
@@ -273,6 +275,45 @@ async function main(): Promise<void> {
   await disconnectConnection(second.id)
   await ensureRunning()
   check('unknown OAuth state is not reported as successful', !(await pollLogin('unknown-state')).ok)
+  const grant = {
+    type: 'codex' as const,
+    email: 'hosted@example.org',
+    account_id: 'demo',
+    access_token: 'fixture',
+    refresh_token: 'fixture-refresh',
+    expired: '2099-01-01T00:00:00Z'
+  }
+  const hosted = await installHostedGrant(CODEX_PROVIDER_ID, grant)
+  check(
+    'hosted account uses a private routing prefix',
+    hosted.proxyPrefix === prefixForAuthFile(hosted.proxyAuthFile!)
+  )
+  const reconnected = await installHostedGrant(
+    CODEX_PROVIDER_ID,
+    { ...grant, access_token: 'replacement' },
+    hosted.id
+  )
+  check('hosted reconnect keeps the existing connection', reconnected.id === hosted.id)
+  const stored = JSON.parse(await fs.readFile(path.join(authDir, hosted.proxyAuthFile!), 'utf8'))
+  check(
+    'hosted reconnect installs refresh credentials',
+    stored.access_token === 'replacement' && stored.refresh_token === grant.refresh_token
+  )
+  await disconnectConnection(hosted.id)
+  for (const id of [CODEX_PROVIDER_ID, CLAUDE_PROVIDER_ID, GEMINI_PROVIDER_ID, DEVIN_PROVIDER_ID]) {
+    const controller = new AbortController()
+    let opened = false
+    await signInForHost(
+      id,
+      controller.signal,
+      () => {},
+      async () => {
+        opened = true
+        controller.abort()
+      }
+    ).catch(() => {})
+    check(`${id}: isolated sign-in reaches the local browser and cancels`, opened)
+  }
 
   // All new upstreams must bind and route by file, including Devin's multi-vendor catalog.
   for (const id of [KIMI_PROVIDER_ID, GROK_PROVIDER_ID, META_PROVIDER_ID, DEVIN_PROVIDER_ID]) {

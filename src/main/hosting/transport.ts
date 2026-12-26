@@ -81,9 +81,14 @@ export async function post(
         .on('error', reject)
         .setTimeout(
           zip ||
-            ['finishUpload', 'compact', 'models', 'setConfig', 'exportCommits'].includes(
-              (body as { op?: string })?.op ?? ''
-            )
+            [
+              'finishUpload',
+              'compact',
+              'models',
+              'setConfig',
+              'exportCommits',
+              'installSubscription'
+            ].includes((body as { op?: string })?.op ?? '')
             ? 100000
             : 20000,
           () => req.destroy(Error('timeout'))
