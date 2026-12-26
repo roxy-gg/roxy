@@ -1,4 +1,5 @@
 import { shutdownCheatTools } from './services/cheat'
+import { shutdownVideoTools } from './services/video'
 import { shutdownEngineeringTools } from './services/engineering-tools'
 import { app, shell, BrowserWindow, session, protocol } from 'electron'
 import { serveWorkspaceMedia } from './services/workspace-inspector'
@@ -261,6 +262,7 @@ app.on('will-quit', (event) => {
     event.preventDefault()
     engineeringQuit = true
     shutdownCheatTools()
+    shutdownVideoTools()
     void shutdownEngineeringTools()
       .catch(console.error)
       .finally(() => app.quit())

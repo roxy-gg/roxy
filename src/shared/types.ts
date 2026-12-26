@@ -319,6 +319,8 @@ export interface ToolResult {
   output: string
   /** Optional inline image (data URL), e.g. a browser screenshot. */
   image?: string
+  /** Also give `image` to the model, when its catalog entry confirms image input. */
+  showModel?: boolean
   /** Before/after file contents (write/edit) so the UI can render a diff. */
   diff?: ToolDiff
 }

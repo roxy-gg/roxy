@@ -832,6 +832,7 @@ async function run() {
       'Skills',
       'MCP',
       'MCP Tunnel',
+      'AI Video',
       'Reverse Engineering Tools',
       'Cheat Engineering Tools',
       'Server Hosting',

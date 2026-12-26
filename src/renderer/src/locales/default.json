@@ -121,6 +121,81 @@
     "binary": "Preview is not available for binary or non-UTF-8 files.",
     "unsafe": "Links, special files, and paths outside this workspace cannot be previewed."
   },
+  "video": {
+    "title": "AI Video",
+    "description": "Turn a prompt into a video from any chat. Choose your defaults once and Roxy uses them every time.",
+    "enable": "Enable AI Video",
+    "enableHelp": "Adds video tools to build agents. Off by default. Nothing is charged without your approval.",
+    "howTo": "Ask for a video in any session with a project folder. Videos are saved in the project's videos folder.",
+    "defaults": "Defaults",
+    "defaultsHelp": "Used for every video unless your prompt asks for something else.",
+    "format": "Format",
+    "horizontal": "Horizontal",
+    "horizontalHelp": "16:9, for YouTube and the web",
+    "vertical": "Vertical",
+    "verticalHelp": "9:16, for TikTok, Reels and Shorts",
+    "model": "Model",
+    "modelUnavailable": "{{model}} (unavailable)",
+    "resolution": "Resolution",
+    "duration": "Length",
+    "seconds_one": "{{count}} second",
+    "seconds_other": "{{count}} seconds",
+    "audio": "Sound",
+    "audioAlways": "This model always generates sound.",
+    "audioNever": "This model does not generate sound.",
+    "estimate": "About {{cost}} per clip with these defaults",
+    "estimateUnknown": "Price unavailable for this model",
+    "estimateHelp": "Estimated from OpenRouter's listed prices. Your OpenRouter account is billed directly.",
+    "connect": "Connect an OpenRouter account with credit to generate AI footage.",
+    "connectAction": "Open Accounts",
+    "connected": "OpenRouter connected",
+    "loading": "Loading video models…",
+    "retry": "Try Again",
+    "confirm": {
+      "title": "Generate this video?",
+      "prompt": "Prompt",
+      "sound": "Sound",
+      "soundOn": "On",
+      "soundOff": "Off",
+      "cost": "Estimated cost",
+      "costUnknown": "Unknown",
+      "billing": "This is charged to your OpenRouter account and cannot be cancelled once it is submitted.",
+      "approve": "Generate",
+      "waiting_one": "{{count}} more video is waiting",
+      "waiting_other": "{{count}} more videos are waiting"
+    },
+    "errors": {
+      "catalog": "Could not load the video models. Check your connection.",
+      "invalid": "That setting is not valid.",
+      "permission": "This window cannot change video settings.",
+      "busy": "Roxy is closing. Try again after it restarts.",
+      "runtime": "Could not save your video settings."
+    },
+    "mode": "Default method",
+    "animation": "Animation",
+    "animationHelp": "Text, shapes, charts and logos. Made on this computer at no cost per video.",
+    "generative": "AI footage",
+    "generativeHelp": "Realistic people and places. Paid per clip through OpenRouter.",
+    "engine": {
+      "missing": "The animation engine is not installed",
+      "missingHelp": "Downloads HyperFrames, Node.js, FFmpeg and a private browser from their official sources. Needs about 1 GB of free space.",
+      "install": "Install",
+      "installed": "Animation engine installed",
+      "unsupported": "Animation is not available on this computer.",
+      "phase": {
+        "node": "Downloading Node.js…",
+        "ffmpeg": "Downloading FFmpeg…",
+        "packages": "Installing HyperFrames…",
+        "browser": "Downloading the browser…",
+        "testing": "Rendering a test video…"
+      },
+      "error": {
+        "download": "The installation failed. Check your connection and try again.",
+        "ffmpeg": "FFmpeg was not found. Install it with your package manager, then try again.",
+        "cancelled": "Installation cancelled."
+      }
+    }
+  },
   "cheat": {
     "toolCatalog": "Native Tool Calls",
     "activeCalls_one": "{{count}} of {{total}} calls active",
@@ -193,7 +268,7 @@
     "groupToggle": "Enable {{name}} tools",
     "callCount_one": "{{count}} tool call, including shared evidence tools",
     "callCount_other": "{{count}} tool calls, including shared evidence tools",
-    "ghidraWindows": "REA\u0027s Windows Ghidra support is experimental and read-only.",
+    "ghidraWindows": "REA's Windows Ghidra support is experimental and read-only.",
     "descriptions": {
       "rea": "Inspect archives, JavaScript/Electron, .NET, Go, Rust, Flutter, SQLite, PE resources, and saved web captures. Retain evidence and compare findings.",
       "ghidra": "Decompile native binaries, inspect assembly, follow references, and build function dossiers.",
@@ -207,7 +282,7 @@
       "ghidra": "Includes Ghidra 12.1.4, shared private JDK 21, and REA. Automatic installation supports Windows x64 and Linux x64.",
       "jadx": "Includes the compatible headless JADX 0.7.1 adapter, shared private JDK 21, and REA. Its owned Java helper uses the upstream protocol internally, not a registered REA MCP service.",
       "adb": "Includes Android Platform-Tools 37.0.1 and REA. You must still authorize the device and enable USB debugging. No emulator or Android SDK is installed.",
-      "frida": "Installs Frida 17.23.2\u0027s native Node binding. Remote devices may require a matching Frida server installed separately. Only the Frida installation script is allowed to run.",
+      "frida": "Installs Frida 17.23.2's native Node binding. Remote devices may require a matching Frida server installed separately. Only the Frida installation script is allowed to run.",
       "wireshark": "Uses winget on Windows or apt with polkit on Linux. Saved-capture summaries support Windows and Linux; field-level analysis is Linux-only. Wireshark is installed system-wide, not privately."
     },
     "lifecycleBody": "Prompt and catalog changes apply on the next chat turn. Disabling is enforced at dispatch immediately. Switching tools and prompt guidance off closes active analysis sessions without uninstalling dependencies. Each chat and delegate has its own target and evidence. Idle workers close after 30 minutes. Export important evidence first. Runtime tools can execute programs or modify authorized devices; only use them on targets you are permitted to examine. Commercial engines and device-side servers are not included.",
@@ -1321,7 +1396,11 @@
     "recentApproved": "Recent Approved",
     "activeUses_one": "{{count}} active device",
     "activeUses_other": "{{count}} active devices",
-    "kinds": { "all": "All wallpapers", "image": "Images", "video": "Silent videos" },
+    "kinds": {
+      "all": "All wallpapers",
+      "image": "Images",
+      "video": "Silent videos"
+    },
     "loading": "Loading wallpapers...",
     "empty": "No wallpapers found. Try another search or check back for new additions.",
     "use": "Use background",

@@ -125,6 +125,21 @@ export const SETTINGS_SEARCH = [
     terms: ['configBackup.export', 'configBackup.import']
   },
   {
+    section: 'video',
+    title: 'video.title',
+    description: 'video.description',
+    target: 'settings-video-title',
+    terms: [
+      'video.enable',
+      'video.animation',
+      'video.generative',
+      'video.format',
+      'video.vertical',
+      'video.horizontal',
+      'video.model'
+    ]
+  },
+  {
     section: 'cheat',
     title: 'cheat.title',
     description: 'cheat.directOverview',
