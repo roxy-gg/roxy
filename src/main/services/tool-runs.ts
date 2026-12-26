@@ -102,9 +102,9 @@ export function startToolRun(input: StartToolRunInput): {
  *
  * Returns false when nothing was running for that id.
  */
-export function cancelToolCall(callId: string): boolean {
+export function cancelToolCall(callId: string, sessionId?: string): boolean {
   const run = runs.get(callId)
-  if (!run) return false
+  if (!run || (sessionId !== undefined && run.sessionId !== sessionId)) return false
   run.cancelled = true
   try {
     run.cancel()

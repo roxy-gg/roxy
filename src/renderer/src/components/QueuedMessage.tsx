@@ -43,21 +43,26 @@ export function QueuedMessage({
   item,
   index,
   total,
+  actions,
   pending = false,
   onDone
 }: {
   item: QueueItemType
   index: number
   total: number
+  actions?: Pick<
+    ReturnType<typeof useRoxyStore.getState>,
+    'editQueued' | 'removeQueued' | 'moveQueued'
+  >
   pending?: boolean
   onDone?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const editQueued = useRoxyStore((s) => s.editQueued)
+  const editQueued = useRoxyStore((s) => actions?.editQueued ?? s.editQueued)
   const current = useRoxyStore((s) => s.queue.find((entry) => entry.id === item.id))
   const conflict = !!onDone && (!current || current.state !== 'failed')
-  const removeQueued = useRoxyStore((s) => s.removeQueued)
-  const moveQueued = useRoxyStore((s) => s.moveQueued)
+  const removeQueued = useRoxyStore((s) => actions?.removeQueued ?? s.removeQueued)
+  const moveQueued = useRoxyStore((s) => actions?.moveQueued ?? s.moveQueued)
   const bots = useRoxyStore((s) => s.bots)
 
   const [editing, setEditing] = useState(!!onDone)

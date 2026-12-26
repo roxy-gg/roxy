@@ -7,7 +7,11 @@ import { cn } from '../lib/cn'
  * description and task checklist (managed by the `change_session_metadata`
  * tool). Read-only — the agent maintains it. Renders nothing when empty.
  */
-export function SessionInfo({ chat }: { chat: Chat }): JSX.Element | null {
+export function SessionInfo({
+  chat
+}: {
+  chat: Pick<Chat, 'tasks' | 'description'>
+}): JSX.Element | null {
   const tasks = chat.tasks ?? []
   const description = chat.description?.trim()
   if (!description && tasks.length === 0) return null

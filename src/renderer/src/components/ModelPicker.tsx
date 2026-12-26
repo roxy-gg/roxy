@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  RefreshCw,
   Search,
   Wrench,
   X
@@ -29,6 +30,8 @@ import { triggerClass } from './InferenceControls'
 import { useMenuAnchor } from '../lib/useMenuAnchor'
 import { rowOffsets, visibleRange } from '../lib/windowing'
 import { cn } from '../lib/cn'
+import type { SessionConfig } from '@shared/session-config'
+import type { ConnectedProvider } from '@shared/types'
 
 /**
  * A cute, searchable model picker: the active provider's logo + model on the
@@ -117,8 +120,6 @@ export function ModelPicker({
   width?: number
   outsideRef?: RefObject<HTMLElement>
 } = {}): JSX.Element {
-  const navigate = useNavigate()
-  const { t } = useTranslation()
   const providers = useRoxyStore((s) => s.providers)
   const settings = useRoxyStore((s) => s.settings)
   // Only the ACTIVE chat's config matters here, and it is the sole reason this
@@ -133,6 +134,62 @@ export function ModelPicker({
   const ensureModels = useRoxyStore((s) => s.ensureModels)
   const hiddenModels = useRoxyStore((s) => s.hiddenModels)
   const ensureHiddenModels = useRoxyStore((s) => s.ensureHiddenModels)
+  useEffect(() => {
+    void ensureHiddenModels()
+  }, [ensureHiddenModels])
+  return (
+    <ModelPickerView
+      {...{
+        providers,
+        config: resolveSessionConfig(activeChat, settings),
+        models,
+        modelsTried,
+        modelsLoading,
+        modelErrors,
+        ensureModels,
+        hiddenModels,
+        selectModel,
+        side,
+        width,
+        outsideRef
+      }}
+    />
+  )
+}
+
+type PickerProps = Pick<
+  ReturnType<typeof useRoxyStore.getState>,
+  'modelsTried' | 'modelsLoading' | 'modelErrors' | 'ensureModels' | 'hiddenModels' | 'selectModel'
+> & {
+  providers: Pick<ConnectedProvider, 'id' | 'name' | 'seedId' | 'defaultModel'>[]
+  config: SessionConfig
+  models: ReturnType<typeof useRoxyStore.getState>['modelCatalog']
+  side?: 'top' | 'bottom'
+  width?: number
+  outsideRef?: RefObject<HTMLElement>
+  disabled?: boolean
+  settingsPath?: string
+  refreshModels?: (id: string) => void
+}
+export function ModelPickerView({
+  providers,
+  config,
+  models,
+  modelsTried,
+  modelsLoading,
+  modelErrors,
+  ensureModels,
+  hiddenModels,
+  selectModel,
+  side = 'top',
+  width = MENU_W,
+  outsideRef,
+  disabled,
+  refreshModels,
+  settingsPath = '/settings'
+}: PickerProps): JSX.Element {
+  const navigate = useNavigate()
+  const { t } = useTranslation()
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -152,7 +209,6 @@ export function ModelPicker({
   const { band, reset: resetScroll } = useWindow(listRef, open)
 
   const [accountOverflow, setAccountOverflow] = useState({ before: false, after: false })
-  const config = useMemo(() => resolveSessionConfig(activeChat, settings), [activeChat, settings])
   const activeProvider = useMemo(
     () =>
       (config.providerId ? providers.find((p) => p.id === config.providerId) : providers[0]) ??
@@ -172,7 +228,7 @@ export function ModelPicker({
     if (open) {
       setSelectedProviderId(activeProvider?.id ?? providers[0]?.id ?? '')
     }
-  }, [open, activeProvider?.id, providers])
+  }, [open, activeProvider?.id, providers[0]?.id])
 
   const currentProvider = useMemo(
     () =>
@@ -182,16 +238,18 @@ export function ModelPicker({
 
   // Lazy-load every connected provider's models into shared caches
   useEffect(() => {
-    void ensureHiddenModels()
     providers.forEach((p) => {
       void ensureModels(p.id)
     })
-  }, [providers, ensureModels, ensureHiddenModels])
+  }, [providers, ensureModels])
+  useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
 
   useEffect(() => {
     if (!open) return
-    if (selectedProviderId) void ensureModels(selectedProviderId)
-  }, [open, selectedProviderId, ensureModels])
+    if (currentProvider) void ensureModels(currentProvider.id)
+  }, [open, currentProvider?.id, ensureModels])
 
   // Close on outside click / Escape
   useEffect(() => {
@@ -370,6 +428,7 @@ export function ModelPicker({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
+        disabled={disabled}
         className={triggerClass}
         aria-label={`${t('bots.model')}: ${triggerLabel}`}
         aria-haspopup="dialog"
@@ -404,6 +463,19 @@ export function ModelPicker({
                     {providers.length}
                   </span>
                 </span>
+                {refreshModels && currentProvider && (
+                  <button
+                    type="button"
+                    title={t('hosting.refreshModels')}
+                    aria-label={t('hosting.refreshModels')}
+                    disabled={loading}
+                    onClick={() => refreshModels(currentProvider.id)}
+                    className="ms-auto flex h-6 items-center gap-1.5 rounded px-1.5 text-xs text-text-muted hover:bg-surface-2 hover:text-text"
+                  >
+                    <span className="tabular-nums">{currentCatalog.length}</span>
+                    <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} />
+                  </button>
+                )}
                 {(accountOverflow.before || accountOverflow.after) && (
                   <div className="flex items-center gap-0.5">
                     {(['before', 'after'] as const).map((direction) => (
@@ -645,7 +717,7 @@ export function ModelPicker({
                           type="button"
                           onClick={() => {
                             setOpen(false)
-                            navigate('/settings')
+                            navigate(settingsPath)
                           }}
                           className="text-accent hover:underline"
                         />
@@ -668,7 +740,8 @@ export function ModelPicker({
                     <button
                       type="button"
                       onClick={() => {
-                        if (currentProvider) void ensureModels(currentProvider.id)
+                        if (currentProvider)
+                          void (refreshModels ?? ensureModels)(currentProvider.id)
                       }}
                       className="text-accent hover:underline"
                     >
@@ -678,7 +751,7 @@ export function ModelPicker({
                       type="button"
                       onClick={() => {
                         setOpen(false)
-                        navigate('/settings')
+                        navigate(settingsPath)
                       }}
                       className="text-text-muted hover:underline"
                     >

@@ -37,6 +37,7 @@ export function HostingSettings(): JSX.Element {
   const [notice, setNotice] = useState('')
   const providers = useRoxyStore((s) => s.providers)
   const [profiles, setProfiles] = useState<ServerAccount[]>([])
+  const [suggestions, setSuggestions] = useState<ServerAccount[]>()
   const [linked, setLinked] = useState<ServerAccount[]>()
   const [active, setActive] = useState<string | null>()
   const [approval, setApproval] = useState<{ name: string; code?: string }>()
@@ -61,22 +62,51 @@ export function HostingSettings(): JSX.Element {
       mounted = false
     }
   }, [providers, t])
-  const options = subscriptionIds
-    .filter((seedId) => !profiles.some((p) => p.seedId === seedId))
-    .map((seedId) => ({
-      id: seedId,
-      seedId,
-      name: resolveSeed(seedId).name,
-      identity: undefined,
-      model: undefined
-    }))
+  const available = [
+    ...profiles,
+    ...(suggestions ?? []).filter(
+      (profile) =>
+        !profiles.some(
+          (local) =>
+            matchesAccount(profile, local) ||
+            (!profile.identity && profile.name === local.name && profile.seedId === local.seedId)
+        )
+    )
+  ]
+  const options = subscriptionIds.map((seedId) => ({
+    id: seedId,
+    seedId,
+    name: resolveSeed(seedId).name,
+    identity: undefined,
+    model: undefined
+  }))
 
   async function openSetup(host: Host): Promise<void> {
     const state = await refreshHost(host)
     if (!state) throw Error('offline')
     setLinked(state.accounts)
+    setSuggestions(state.profiles)
     setActive(state.providerId)
     setTarget(host)
+  }
+
+  async function sync(host: Host, choices: Setup): Promise<void> {
+    const result = await api.hosting.call(host.id, { op: 'setup', choices })
+    setNotice(
+      result.added === undefined
+        ? t('hosting.imported', { count: result.skipped ?? 0 })
+        : t('hosting.synced', {
+            added: result.added,
+            skipped: result.skipped ?? 0,
+            unlinked: result.unlinked ?? 0
+          })
+    )
+    const state = await refreshHost(host)
+    if (state) {
+      setLinked(state.accounts)
+      setSuggestions(state.profiles)
+      setActive(state.providerId)
+    }
   }
 
   async function link(host: Host, profile: Subscription, runId: number): Promise<void> {
@@ -120,20 +150,12 @@ export function HostingSettings(): JSX.Element {
             const choices: Setup = {
               skills: data.has('skills'),
               mcp: data.has('mcp'),
+              profiles: data.has('profiles'),
               preferences: data.has('preferences')
             }
-            const selected = data.getAll('subscription')
             run(async () => {
-              const runId = ++generation.current
-              const result = await api.hosting.call(target.id, { op: 'setup', choices })
-              for (const { id, ...profile } of [...profiles, ...options]) {
-                if (runId !== generation.current) return
-                if (selected.includes(id)) await link(target, profile, runId)
-              }
-              if (runId !== generation.current) return
-              setNotice(t('hosting.imported', { count: result.skipped ?? 0 }))
+              await sync(target, choices)
               setTarget(undefined)
-              void refreshHost(target)
             })
           }}
         >
@@ -147,6 +169,12 @@ export function HostingSettings(): JSX.Element {
               {t(`hosting.${item}`)}
             </label>
           ))}
+          {suggestions && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="profiles" defaultChecked />
+              {t('hosting.profileSync')}
+            </label>
+          )}
           <fieldset disabled={busy} className="space-y-2 border-t border-border pt-3">
             <h3 className="font-medium">{t('hosting.subscriptions')}</h3>
             {linked === undefined ? (
@@ -180,32 +208,48 @@ export function HostingSettings(): JSX.Element {
                     )}
                   </div>
                 ))}
-                {profiles
+                {available
                   .filter((p) => !linked.some((a) => matchesAccount(p, a)))
                   .map((p) => (
-                    <label key={p.id} className="flex items-center gap-2 py-1">
-                      <input name="subscription" type="checkbox" defaultChecked value={p.id} />
+                    <div key={p.id} className="flex items-center gap-2 py-1">
                       <ProviderLogo id={p.seedId} name={p.name} size={18} />
-                      <span className="min-w-0 truncate">
+                      <span className="min-w-0 flex-1 truncate">
                         {p.name}
                         <span className="block truncate text-xs text-text-muted">
                           {p.identity} {p.model}
                         </span>
                       </span>
-                    </label>
+                      {subscriptionIds.includes(p.seedId) ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          data-host-link={p.id}
+                          onClick={() => run(() => link(target, p, ++generation.current))}
+                        >
+                          {t('hosting.linkAccount')}
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-text-subtle">{t('hosting.profileOnly')}</span>
+                      )}
+                    </div>
                   ))}
                 {options.length > 0 && (
-                  <details open={!profiles.length && !linked.length}>
+                  <details open={!available.length && !linked.length}>
                     <summary className="cursor-pointer text-xs text-text-muted">
                       {t('hosting.addSubscription')}
                     </summary>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       {options.map((p) => (
-                        <label key={p.id} className="flex items-center gap-2 text-xs">
-                          <input name="subscription" type="checkbox" value={p.id} />
+                        <Button
+                          type="button"
+                          key={p.id}
+                          variant="ghost"
+                          className="justify-start gap-2 text-xs"
+                          onClick={() => run(() => link(target, p, ++generation.current))}
+                        >
                           <ProviderLogo id={p.seedId} name={p.name} size={16} />
                           {p.name}
-                        </label>
+                        </Button>
                       ))}
                     </div>
                   </details>
@@ -297,13 +341,27 @@ export function HostingSettings(): JSX.Element {
                 form.reset()
                 await reloadHosts()
                 const state = await refreshHost(host)
-                if (!state) setError(t('hosting.error'))
-                else if (state.configured) setNotice(t('hosting.existing'))
-                else {
-                  setLinked(state.accounts)
-                  setActive(state.providerId)
-                  setTarget(host)
+                if (!state) {
+                  setError(t('hosting.error'))
+                  return
                 }
+                setLinked(state.accounts)
+                setSuggestions(state.profiles)
+                setActive(state.providerId)
+                if (data.has('sync')) {
+                  try {
+                    await sync(host, {
+                      skills: true,
+                      mcp: true,
+                      preferences: true,
+                      profiles: !!state.profiles
+                    })
+                    if (!state.accounts?.length) setTarget(host)
+                  } catch {
+                    setTarget(host)
+                    setError(t('hosting.syncFailed'))
+                  }
+                } else setNotice(t('hosting.paired'))
               }, true)
             }}
           >
@@ -332,6 +390,13 @@ export function HostingSettings(): JSX.Element {
                 name="pair"
                 placeholder="rxhost_pair_..."
               />
+            </label>
+            <label className="flex items-start gap-2 text-xs leading-relaxed">
+              <input type="checkbox" className="mt-0.5" name="sync" defaultChecked />
+              <span>
+                <span className="block font-medium">{t('hosting.bring')}</span>
+                <span className="text-text-muted">{t('hosting.syncDescription')}</span>
+              </span>
             </label>
             <p className="text-xs leading-relaxed text-text-muted">{t('hosting.trust')}</p>
             <div className="flex justify-end">

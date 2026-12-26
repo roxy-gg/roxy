@@ -1,15 +1,47 @@
 import { createServer } from 'node:http'
-import { promises as fs } from 'node:fs'
+import {
+  promises as fs,
+  lstatSync,
+  realpathSync,
+  renameSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync
+} from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join, dirname, basename } from 'node:path'
 import { gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import { action, projectName, provider, type HostReply } from '../../shared/hosting'
+import {
+  action,
+  projectName,
+  provider,
+  setupProfile,
+  matchesAccount,
+  type ServerAccount,
+  type HostReply
+} from '../../shared/hosting'
+import { isSeedProviderId } from '../../shared/providers'
 import { isValidSkillName } from '../../shared/skills'
 import { uniqueSlug } from '../../shared/slugs'
 import { partsToContent } from '../../shared/parts'
-import { isVisibleQueueItem } from '../../shared/queue'
+import { displayParts, history } from './transcript'
+import { resolveSessionConfig } from '../../shared/session-config'
+import { listModelCatalog } from '../services/models'
+import { defaultWorktreeRoot, resolveCommit, currentBranch, hasOrigin } from '../services/git'
+import {
+  inspectWorkspace,
+  listWorkspace,
+  readWorkspace,
+  writeWorkspace,
+  previewWorkspace,
+  serveWorkspaceMedia
+} from '../services/workspace-inspector'
+import { sessionCwd } from '../services/workspace'
+import { isVisibleQueueItem, moveVisibleQueueItem } from '../../shared/queue'
 import { getDb } from '../db/database'
 import * as repo from '../db/repo'
 import { chatBot } from '../db/bots'
@@ -22,12 +54,18 @@ import {
   notifyAutomation,
   deliveryQueue
 } from '../services/automation'
-import { sessionBusy, stopTurn, queuePaused, resumeQueue } from '../services/turn-state'
-import { cancelSubagentRunsFor, listRunningSubagents } from '../services/subagent-stream'
-import { cancelToolCallsFor } from '../services/tool-runs'
+import { claimTurn, sessionBusy, stopTurn, queuePaused, resumeQueue } from '../services/turn-state'
+import { compactChat } from '../services/compaction'
+import {
+  cancelSubagentRun,
+  cancelSubagentRunsFor,
+  listRunningSubagents
+} from '../services/subagent-stream'
+import { cancelToolCall, cancelToolCallsFor } from '../services/tool-runs'
 import { connectVerifiedProvider } from '../services/provider-connect'
 import { refreshSkills } from '../services/skills'
 import { upload, installProject, transfer, receive } from './files'
+import { exportCommits } from './repository'
 import {
   accounts,
   authorize,
@@ -40,6 +78,7 @@ import {
 
 const setupInput = z.object({
   op: z.literal('setup'),
+  profiles: setupProfile.array().max(500).optional(),
   account: provider.optional(),
   skills: z
     .array(z.object({ name: z.string().refine(isValidSkillName), data: z.string().base64() }))
@@ -47,7 +86,7 @@ const setupInput = z.object({
   servers: z
     .array(
       z.object({
-        id: z.string().min(1).max(120),
+        id: z.string().trim().min(1).max(120),
         url: z
           .string()
           .url()
@@ -65,8 +104,78 @@ const setupInput = z.object({
     })
     .optional()
 })
-const inputSchema = z.union([action, setupInput, upload, callback, transfer])
+const inputSchema = z.union([
+  action,
+  setupInput,
+  upload,
+  callback,
+  transfer,
+  z.object({ op: z.literal('exportCommits'), session: z.string().uuid() })
+])
 const root = () => join(homedir(), 'projects')
+const saving = new Set<string>()
+
+function generation(path: string): string | undefined {
+  const stat = lstatSync(path, { throwIfNoEntry: false, bigint: true })
+  if (!stat?.isDirectory() || realpathSync(path) !== path) return
+  return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
+}
+
+// Only move direct, node-owned checkout roots. Keep the original Git metadata
+// and a manifest together for recovery; never recursively remove user files.
+function retireProject(path: string, worktrees: string[], removeHistory: () => void): void {
+  const worktreeDir = join(defaultWorktreeRoot(), basename(path))
+  if (worktrees.some((w) => dirname(w) !== worktreeDir)) throw Error('ownership')
+  const hasTrees = lstatSync(worktreeDir, { throwIfNoEntry: false })
+  if (hasTrees) {
+    if (!generation(worktreeDir)) throw Error('ownership')
+    for (const name of readdirSync(worktreeDir)) {
+      const tree = join(worktreeDir, name)
+      const git = join(tree, '.git')
+      if (!generation(tree) || !lstatSync(git, { throwIfNoEntry: false })?.isFile())
+        throw Error('ownership')
+      const pointer = readFileSync(git, 'utf8').trim()
+      if (
+        !pointer.startsWith('gitdir: ') ||
+        dirname(realpathSync(pointer.slice(8))) !== join(path, '.git', 'worktrees')
+      )
+        throw Error('ownership')
+    }
+  }
+  const trash = join(homedir(), '.roxy-trash')
+  mkdirSync(trash, { recursive: true, mode: 0o700 })
+  if (!generation(trash)) throw Error('ownership')
+  const dest = join(trash, randomUUID())
+  mkdirSync(dest, { mode: 0o700 })
+  writeFileSync(
+    join(dest, 'paths.json'),
+    JSON.stringify({ path, worktreeDir: hasTrees ? worktreeDir : null }),
+    { mode: 0o600 }
+  )
+  renameSync(path, join(dest, 'project'))
+  let moved = false
+  try {
+    if (hasTrees) {
+      renameSync(worktreeDir, join(dest, 'worktrees'))
+      moved = true
+    }
+    removeHistory()
+  } catch (e) {
+    if (moved) renameSync(join(dest, 'worktrees'), worktreeDir)
+    renameSync(join(dest, 'project'), path)
+    throw e
+  }
+}
+
+function unlinkedProfiles(connected: ServerAccount[]): ServerAccount[] {
+  const db = getDb()
+  const rows = db.prepare('SELECT profile FROM hosting_profiles ORDER BY rowid').all() as {
+    profile: string
+  }[]
+  return rows
+    .map((row) => setupProfile.parse(JSON.parse(row.profile)))
+    .filter((p) => !connected.some((a) => matchesAccount(p, a)))
+}
 
 async function configure(input: z.infer<typeof setupInput>): Promise<HostReply> {
   if (input.account) {
@@ -77,6 +186,20 @@ async function configure(input: z.infer<typeof setupInput>): Promise<HostReply> 
   }
   const db = getDb()
   let skipped = 0
+  const connected = accounts()
+  const suggestions = unlinkedProfiles(connected)
+  const insert = db.prepare('INSERT OR IGNORE INTO hosting_profiles (id,profile) VALUES (?,?)')
+  for (const profile of input.profiles ?? []) {
+    if (
+      !isSeedProviderId(profile.seedId) ||
+      [...connected, ...suggestions].some((a) => matchesAccount(profile, a)) ||
+      !insert.run(profile.id, JSON.stringify(profile)).changes
+    ) {
+      skipped++
+      continue
+    }
+    suggestions.push(profile)
+  }
   if (input.preferences) {
     const p = input.preferences
     if (
@@ -89,12 +212,26 @@ async function configure(input: z.infer<typeof setupInput>): Promise<HostReply> 
       if (p.activeAgentId) repo.setActiveAgent(p.activeAgentId)
     } else skipped++
   }
+  const servers = new Map(repo.listMcpServers().map((s) => [s.id, s.config]))
   for (const { id, url } of input.servers) {
-    if (repo.listMcpServers().some((s) => s.id === id)) {
+    // Keep any existing connection, including its authentication and enabled state.
+    let name = id
+    let suffix = 2
+    while (servers.has(name)) {
+      const existing = servers.get(name)!
+      if (existing.type === 'remote' && existing.url === url) break
+      name = `${id.slice(0, 110)}-${suffix++}`
+    }
+    if (servers.has(name)) {
       skipped++
       continue
     }
-    repo.upsertMcpServer({ id, config: { type: 'remote', url }, enabled: false })
+    const saved = repo.upsertMcpServer({
+      id: name,
+      config: { type: 'remote', url },
+      enabled: false
+    })
+    servers.set(saved.id, saved.config)
   }
   for (const skill of input.skills) {
     const folder = join(homedir(), '.roxy', 'skills', skill.name)
@@ -109,7 +246,13 @@ async function configure(input: z.infer<typeof setupInput>): Promise<HostReply> 
   }
   if (input.skills.length) refreshSkills()
   db.prepare('INSERT OR IGNORE INTO hosting_state(id) VALUES (?)').run('configured')
-  return { skipped }
+  const added =
+    input.skills.length +
+    input.servers.length +
+    (input.profiles?.length ?? 0) +
+    Number(!!input.preferences) -
+    skipped
+  return { skipped, added, unlinked: suggestions.length }
 }
 
 export async function handleHostedRequest(value: unknown): Promise<HostReply> {
@@ -139,6 +282,7 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
     if (!result) return {}
     if ('ticket' in result) return result
     return {
+      generation: generation(result.workspacePath),
       session: repo.createChat({ workspacePath: result.workspacePath, title: uniqueSlug() }).id
     }
   }
@@ -151,61 +295,112 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
       projectName.safeParse(basename(c.workspacePath)).success
   )
   const settings = repo.getSettings()
-  if (input.op === 'list')
+  if (input.op === 'models') {
+    if (!accounts().some((a) => a.id === input.id)) throw Error('provider')
+    return { catalog: await listModelCatalog(input.id, input.refresh) }
+  }
+  if (input.op === 'list') {
+    const connected = accounts()
+    const projects = repo
+      .listProjectOrder()
+      .filter((path) => dirname(path) === root() && projectName.safeParse(basename(path)).success)
     return {
+      gitTransfer: true,
       configured:
         !!getDb().prepare('SELECT 1 FROM hosting_state WHERE id=?').get('configured') ||
         !!chats.length,
-      projects: repo
-        .listProjectOrder()
-        .filter((path) => dirname(path) === root() && projectName.safeParse(basename(path)).success)
-        .map((path) => basename(path)),
+      projects: projects.map((path) => basename(path)),
+      generations: Object.fromEntries(
+        projects.map((path) => [basename(path), generation(path)]).filter(([, id]) => !!id)
+      ),
       supportsImages: true,
       model: settings.activeModel,
-      accounts: accounts(),
+      accounts: connected,
+      profiles: unlinkedProfiles(connected),
       providerId: settings.activeProviderId,
       sessions: chats.map((c) => ({
         id: c.id,
         project: basename(c.workspacePath!),
         title: c.title,
+        branch: c.branch,
         busy: sessionBusy(c.id)
       }))
     }
+  }
   if (input.op === 'upload' || input.op === 'create') {
     const workspacePath =
       input.op === 'upload' ? await installProject(root(), input) : join(root(), input.project)
     const existing = chats.filter((c) => c.workspacePath === workspacePath)
     if (input.op === 'create' && !repo.listProjectOrder().includes(workspacePath))
       throw Error('missing')
-    if ((await fs.realpath(workspacePath)) !== workspacePath) throw Error('missing')
+    if (!generation(workspacePath)) throw Error('missing')
+    const clientId = input.op === 'create' ? input.clientId : undefined
+    if (clientId && repo.getChat(clientId)) {
+      if (existing.some((c) => c.id === clientId)) return { session: clientId }
+      throw Error('stale')
+    }
     const worktree =
-      input.op === 'create' && settings.autoWorkstream ? { mode: 'new' as const } : undefined
+      input.op === 'create' && settings.autoWorkstream
+        ? { mode: 'new' as const, baseRef: 'HEAD' }
+        : undefined
     return {
-      session: repo.createChat({
-        workspacePath,
-        title: uniqueSlug(existing.map((c) => c.title)),
-        worktree
-      }).id
+      session: repo.createChat(
+        {
+          workspacePath,
+          title: (input.op === 'create' && input.title) || uniqueSlug(existing.map((c) => c.title)),
+          worktree
+        },
+        clientId
+      ).id
     }
   }
-  if (input.op === 'deleteSessions') {
+  if (input.op === 'deleteSessions' || input.op === 'deleteProject') {
     const workspacePath = join(root(), input.project)
     const ids = new Set(input.ids)
-    if (chats.filter((c) => ids.has(c.id) && c.workspacePath === workspacePath).length !== ids.size)
-      throw Error('missing')
-    const affected = all.filter((c) => ids.has(c.id) || (c.parentId && ids.has(c.parentId)))
+    const members = chats.filter((c) => c.workspacePath === workspacePath)
+    if (
+      input.op === 'deleteProject' &&
+      (!repo.listProjectOrder().includes(workspacePath) ||
+        generation(workspacePath) !== input.generation ||
+        members.length !== ids.size ||
+        members.some((c) => !ids.has(c.id)))
+    )
+      throw Error('stale')
+    if (members.filter((c) => ids.has(c.id)).length !== ids.size) throw Error('missing')
+    const affected = members.filter((c) => ids.has(c.id))
+    for (const parent of affected) {
+      for (const child of all)
+        if (child.parentId === parent.id && !ids.has(child.id)) {
+          ids.add(child.id)
+          affected.push(child)
+        }
+    }
     const db = getDb()
-    db.transaction(() => {
-      const queued = db.prepare("SELECT 1 FROM queue WHERE chat_id=? AND state!='failed' LIMIT 1")
-      if (
-        listRunningSubagents().some((run) => run.parentChatId && ids.has(run.parentChatId)) ||
-        affected.some((c) => sessionBusy(c.id) || chatBot(c.id) || queued.get(c.id))
+    // No awaits from the final guard through the move and SQLite commit.
+    const queued = db.prepare(
+      "SELECT 1 FROM queue WHERE (chat_id=@id OR reply_to_chat_id=@id OR source_chat_id=@id) AND state!='failed' LIMIT 1"
+    )
+    if (
+      listRunningSubagents().some(
+        (run) => ids.has(run.subChatId) || (run.parentChatId && ids.has(run.parentChatId))
+      ) ||
+      affected.some(
+        (c) => saving.has(c.id) || sessionBusy(c.id) || chatBot(c.id) || queued.get({ id: c.id })
       )
-        throw Error('busy')
-      // Removing history must never remove an uncommitted checkout or the project's + button.
-      for (const id of ids) repo.removeChat(id)
-      repo.ensureProject(workspacePath)
-    })()
+    )
+      throw Error('busy')
+    const remove = db.transaction(() => {
+      for (const c of [...affected].reverse()) repo.removeChat(c.id)
+      if (input.op === 'deleteProject') repo.pruneProjectIfEmpty(workspacePath)
+      else repo.ensureProject(workspacePath)
+    })
+    if (input.op === 'deleteProject')
+      retireProject(
+        workspacePath,
+        members.flatMap((c) => (c.worktreePath ? [c.worktreePath] : [])),
+        remove
+      )
+    else remove()
     for (const c of affected) {
       if (queuePaused(c.id)) resumeQueue(c.id)
       killSessionBackground(c.id)
@@ -217,14 +412,122 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
   if (!id) throw Error('missing')
   const chat = chats.find((c) => c.id === id)
   if (!chat) throw Error('missing')
+  if (input.op === 'exportCommits') {
+    if (
+      sessionBusy(id) ||
+      !generation(chat.workspacePath!) ||
+      (chat.worktreePath && !generation(chat.worktreePath))
+    )
+      throw Error('busy')
+    return { commitExport: await exportCommits(sessionCwd(id)) }
+  }
+  if (input.op === 'inspect' || 'rootId' in input) {
+    if (!generation(chat.workspacePath!) || (chat.worktreePath && !generation(chat.worktreePath)))
+      throw Error('missing')
+    if (input.op === 'inspect') return { inspection: await inspectWorkspace(id) }
+    if (input.op === 'directory')
+      return { directory: await listWorkspace(id, input.rootId, input.path) }
+    if (input.op === 'readFile')
+      return { file: await readWorkspace(id, input.rootId, input.path, input.comparison) }
+    if (input.op === 'previewFile') {
+      const preview = await previewWorkspace(id, input.rootId, input.path)
+      if (!preview.ok) return { preview }
+      if (preview.size > 12 * 1024 * 1024) return { preview: { ok: false, reason: 'tooLarge' } }
+      const response = await serveWorkspaceMedia(new Request(preview.url))
+      if (!response.ok || Number(response.headers.get('Content-Length')) !== preview.size) {
+        await response.body?.cancel()
+        return { preview: { ok: false, reason: 'unavailable' } }
+      }
+      return {
+        preview: {
+          ok: true,
+          size: preview.size,
+          bytes: Buffer.from(await response.arrayBuffer()).toString('base64')
+        }
+      }
+    }
+    if (saving.has(id)) return { saved: { ok: false, reason: 'changed' } }
+    saving.add(id)
+    try {
+      return {
+        saved: await writeWorkspace(id, input.rootId, input.path, input.content, input.revision)
+      }
+    } finally {
+      saving.delete(id)
+    }
+  }
+  const config = resolveSessionConfig(chat, settings)
+  if (input.op === 'gitInfo') {
+    const cwd = sessionCwd(id)
+    if (!cwd || !generation(cwd)) throw Error('missing')
+    return { git: { branch: await currentBranch(cwd), hasOrigin: await hasOrigin(cwd) } }
+  }
+  if (input.op === 'fork') {
+    const baseRef = chat.worktreePath ? await resolveCommit(chat.worktreePath) : null
+    if (chat.worktreePath && !baseRef) throw Error('missing')
+    const fork = repo.forkChat(id, { title: input.title })
+    if (chat.worktreePath || chat.worktreePending)
+      repo.setChatWorktreePending(fork.id, { mode: 'new', ...(baseRef ? { baseRef } : {}) })
+    return { session: fork.id }
+  }
+  if (input.op === 'compact') {
+    if (!config.providerId || !config.model) throw Error('provider')
+    if (repo.listQueue(id).some(isVisibleQueueItem)) throw Error('busy')
+    const controller = new AbortController()
+    const release = claimTurn(id, controller)
+    if (!release) throw Error('busy')
+    try {
+      await compactChat(id, config.providerId, config.model, controller.signal)
+    } finally {
+      release()
+    }
+    return {}
+  }
+  if (input.op === 'setConfig') {
+    const patch = input.patch
+    if ('providerId' in patch) {
+      if (!accounts().some((a) => a.id === patch.providerId)) throw Error('provider')
+      const catalog = await listModelCatalog(patch.providerId)
+      if (!catalog.models.some((m) => m.id === patch.model) || !repo.getChat(id))
+        throw Error('provider')
+    }
+    if (sessionBusy(id) || repo.listQueue(id).some(isVisibleQueueItem)) throw Error('busy')
+    const updated = repo.setChatConfig(id, patch)
+    return { config: resolveSessionConfig(updated, settings) }
+  }
+  if (input.op === 'cancelTool') {
+    cancelToolCall(input.callId, id)
+    return {}
+  }
+  if (input.op === 'cancelSubagent') {
+    if (
+      !listRunningSubagents().some((r) => r.parentChatId === id && r.subChatId === input.subChatId)
+    )
+      throw Error('missing')
+    cancelSubagentRun(input.subChatId)
+    return {}
+  }
   if (input.op === 'rename') {
     repo.renameChat(id, input.title)
     return {}
   }
-  if (input.op === 'removeQueued') {
-    const item = repo.listQueue(id).find((q) => q.id === input.id && isVisibleQueueItem(q))
+  if (input.op === 'removeQueued' || input.op === 'moveQueued' || input.op === 'editQueued') {
+    const items = repo.listQueue(id)
+    const item = items.find((q) => q.id === input.id && isVisibleQueueItem(q))
     if (!item) throw Error('missing')
-    repo.removeQueueItem(item.id)
+    if (input.op === 'removeQueued') repo.removeQueueItem(item.id)
+    else if (input.op === 'moveQueued') {
+      const order = moveVisibleQueueItem(items, item.id, input.direction)
+      if (order)
+        repo.reorderQueue(
+          id,
+          order.map((q) => q.id)
+        )
+    } else {
+      if (input.images) validateForwardedImages(input.images)
+      repo.updateQueueItem(item.id, input.text, input.images)
+      resumeQueue(id)
+    }
     notifyAutomation(id)
     return {}
   }
@@ -240,7 +543,7 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
     return {}
   }
   if (input.op === 'send') {
-    if (!settings.activeProviderId) throw Error('provider')
+    if (!config.providerId) throw Error('provider')
     if (input.images?.length) {
       try {
         validateForwardedImages(input.images)
@@ -248,8 +551,7 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
         throw Error('images')
       }
     }
-    if ((await fs.realpath(chat.workspacePath!)) !== chat.workspacePath || !repo.getChat(id))
-      throw Error('missing')
+    if (!generation(chat.workspacePath!)) throw Error('missing')
     const db = getDb()
     db.transaction(() => {
       if (
@@ -262,34 +564,39 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
   }
   const live = automationSnapshot().find((s) => s.sessionId === id)
   const queue = deliveryQueue(id).filter(isVisibleQueueItem)
+  // Never let editing a truncated preview overwrite a full prompt or attachments.
+  const queueBytes = queue.reduce(
+    (n, q) =>
+      n +
+      Buffer.byteLength(JSON.stringify(q.content)) +
+      (q.images ?? []).reduce((sum, i) => sum + i.dataUrl.length, 0),
+    0
+  )
   return {
+    cwd: sessionCwd(id),
+    gitTransfer: true,
+    info: { description: chat.description, tasks: chat.tasks },
+    queued:
+      queueBytes <= 4_500_000
+        ? queue.map(({ id, content, createdAt, images, waitReason }) => ({
+            id,
+            content,
+            createdAt,
+            images,
+            waitReason
+          }))
+        : undefined,
     supportsImages: true,
     session: id,
     accounts: accounts(),
-    providerId: chat.providerId ?? settings.activeProviderId,
-    model: chat.model ?? settings.activeModel,
+    config,
+    providerId: config.providerId,
+    model: config.model,
     busy: sessionBusy(id),
     paused: queuePaused(id),
-    messages: getDb()
-      .prepare(
-        `SELECT m.id, m.role, m.created_at AS createdAt, substr(m.content,1,32000) AS content,
-        CASE WHEN m.role='user' AND json_valid(m.parts) THEN
-          (SELECT json_group_array(coalesce(json_extract(value,'$.name'),'image')) FROM json_each(m.parts) WHERE json_extract(value,'$.type')='image')
-        END AS names,
-        (SELECT substr(q.error,1,500) FROM queue q WHERE q.chat_id=m.chat_id AND q.message_id=m.id AND q.state='failed' LIMIT 1) AS failure
-        FROM messages m WHERE m.chat_id=? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 100`
-      )
-      .all(id)
-      .reverse()
-      .map((row) => {
-        const { names, ...message } = row as {
-          names: string | null
-          id: string
-          role: string
-          content: string
-        }
-        return { ...message, attachments: names ? JSON.parse(names) : undefined }
-      }),
+    ...history(id, input.historyKey, chat.contextSummaryAt ?? 0, chat.contextSummary?.length ?? 0),
+    liveParts: live ? displayParts(live.parts, true) : undefined,
+    activityAge: live ? Math.max(0, Date.now() - live.activityStartedAt) : undefined,
     live: live ? partsToContent(live.parts).slice(-32000) : '',
     queueIds: queue.map((q) => q.id),
     queue: queue.map(
@@ -298,10 +605,15 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
   }
 }
 
+export function initHostedStorage(): void {
+  getDb().exec(`CREATE TABLE IF NOT EXISTS hosting_state(id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS hosting_profiles(id TEXT PRIMARY KEY,profile TEXT NOT NULL)`)
+}
+
 export async function startHostedRuntime(): Promise<void> {
   const socket = '/run/roxy/runtime.sock'
   await fs.mkdir(root(), { recursive: true })
-  getDb().exec('CREATE TABLE IF NOT EXISTS hosting_state(id TEXT PRIMARY KEY)')
+  initHostedStorage()
   await fs.rm(socket, { force: true })
   const server = createServer(async (req, res) => {
     try {
@@ -327,6 +639,10 @@ export async function startHostedRuntime(): Promise<void> {
       else if (code === 'ENOSPC') status = 507
       else if (error instanceof Error) {
         if (error.message === 'busy') status = 423
+        if (error.message === 'stale') status = 412
+        if (error.message === 'noCommits') status = 428
+        if (error.message === 'history') status = 416
+        if (error.message === 'ownership') status = 424
         if (error.message === 'uploadBusy') status = 429
         if (error.message === 'images') status = 415
         if (error.message === 'provider') status = 422

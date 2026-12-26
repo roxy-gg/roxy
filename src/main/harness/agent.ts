@@ -619,6 +619,11 @@ function buildSystemMessage(
   // skills, then connected MCP servers, then the agent prompt layers last so a
   // Plan-mode reminder keeps recency priority over them.
   const instructions = cwd ? loadProjectInstructions(cwd) : []
+  if (process.platform === 'linux' && process.argv.includes('--hosted') && gitRoot) {
+    instructions.push(
+      'This is a hosted Roxy checkout. If the user requests a GitHub PR and origin or server Git access is missing, commit the requested changes here, then point the user to Publish PR in the Desktop chat footer. It can publish committed changes since import through the original local checkout. Never ask for a token or invent a remote. Do not claim a push or PR succeeded without confirmation.'
+    )
+  }
   const agentPrompt = agent?.promptFile ? agentPromptText[agent.promptFile] : undefined
   const extra = [
     ...instructions,

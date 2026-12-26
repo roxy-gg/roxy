@@ -1,21 +1,40 @@
-import { useState, useEffect, useRef, type MouseEvent } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import {
   Check,
+  ListTree,
+  ChevronRight,
   ChevronDown,
   ChevronsUpDown,
-  Folder,
+  FolderOpen,
   Monitor,
   Plus,
   Server,
   X,
-  Ellipsis,
-  SquarePen,
-  Trash2,
-  Square
+  GitBranch,
+  GitPullRequest
 } from 'lucide-react'
-import { ContextMenuRow, ContextMenuSurface, CONTEXT_MENU_PAD, CONTEXT_ROW_H } from './ContextMenu'
+import { ModelPickerView } from './ModelPicker'
+import {
+  AgentPickerView,
+  ContextPickerView,
+  ThinkingPickerView,
+  ContextMeterView
+} from './InferenceControls'
+import { ChatBackground } from './ChatBackground'
+import { WorkspacePath } from './ChatView'
+import {
+  WorkspaceInspector,
+  WorkspaceSummary,
+  WorkspaceFileCanvas,
+  useWorkspaceInspection,
+  type WorkspaceSelection
+} from './WorkspaceInspector'
+import { backgroundOpacity } from '@shared/background'
+import { useBackground } from '../lib/background'
+import type { ModelCatalogResult, ModelInfo } from '@shared/api'
+import { BrailleSpinner } from './ThinkingIndicator'
 import { CanvasTranscript } from '../canvas/CanvasTranscript'
 import type { Message } from '@shared/types'
 import { projectName } from '@shared/hosting'
@@ -23,6 +42,7 @@ import type { Host, HostAction, HostReply } from '@shared/hosting'
 import { api } from '../lib/api'
 import {
   useHosting,
+  createHosted,
   setHostedDraft,
   showHosted,
   refreshHost,
@@ -32,6 +52,16 @@ import {
 } from '../lib/hosting'
 import { Button, Input } from './ui'
 import { Composer } from './Composer'
+import { SessionInfo } from './SessionInfo'
+import { QueuedMessage } from './QueuedMessage'
+import {
+  Queue,
+  QueueSection,
+  QueueList,
+  QueueSectionTrigger,
+  QueueSectionContent,
+  QueueSectionLabel
+} from './Queue'
 import { StripRow } from './WorkstreamStrip'
 import { ProviderLogo } from '../lib/providerLogos'
 import { popoverClass, triggerClass, usePopover } from './InferenceControls'
@@ -42,7 +72,7 @@ function WatchServer({ host }: { host: Host }): null {
       timer: ReturnType<typeof setTimeout>
     async function poll(): Promise<void> {
       await refreshHost(host)
-      if (!closed) timer = setTimeout(poll, 10000)
+      if (!closed) timer = setTimeout(poll, document.hidden ? 10000 : 3500)
     }
     void poll()
     return () => {
@@ -53,261 +83,15 @@ function WatchServer({ host }: { host: Host }): null {
   return null
 }
 
-export function HostedProjects({ rail = false }: { rail?: boolean }): JSX.Element {
-  const { t } = useTranslation()
+export function HostingSync(): JSX.Element {
   const servers = useHosting((s) => s.servers)
-  const active = useHosting((s) => s.active)
-  type Row = NonNullable<HostReply['sessions']>[number]
-  const [menu, setMenu] = useState<{
-    x: number
-    y: number
-    host: Host
-    project: string
-    row?: Row
-  }>()
-  const [editing, setEditing] = useState<string>()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const [collapsed, setCollapsed] = useState<string[]>([])
   useEffect(() => {
-    if (api.hosting) void reloadHosts().catch(() => setError(t('hosting.error')))
+    if (api.hosting) void reloadHosts().catch(() => useHosting.setState({ failed: true }))
   }, [])
-  if (rail)
-    return (
-      <>
-        {servers.map((host) => (
-          <WatchServer key={host.id} host={host} />
-        ))}
-      </>
-    )
-  function openMenu(event: MouseEvent, host: Host, project: string, row?: Row): void {
-    event.preventDefault()
-    setMenu({ x: event.clientX, y: event.clientY, host, project, row })
-  }
-  async function manage(host: Host, action: HostAction): Promise<void> {
-    if (pending) return
-    setPending(true)
-    setError('')
-    try {
-      const { session } = await api.hosting.call(host.id, action)
-      if (action.op === 'deleteSessions') {
-        useHosting.setState((state) => {
-          const drafts = { ...state.drafts }
-          for (const id of action.ids) delete drafts[`hosted:${host.id}:${id}`]
-          return {
-            drafts,
-            active:
-              state.active?.host.id === host.id && action.ids.includes(state.active.session)
-                ? null
-                : state.active
-          }
-        })
-      }
-      if (action.op === 'create')
-        setCollapsed((keys) => keys.filter((k) => k !== host.id + action.project))
-      if (session) {
-        showHosted({ host, session })
-      }
-      await refreshHost(host)
-    } catch (e) {
-      setError(t(hostingError(e)))
-      void refreshHost(host)
-    } finally {
-      setPending(false)
-    }
-  }
-  function stopSession(host: Host, session: string): void {
-    void manage(host, { op: 'stop', session })
-  }
-  function remove(host: Host, project: string, row?: Row): void {
-    setMenu(undefined)
-    const server = servers.find((s) => s.id === host.id)
-    if (!server?.online || !server.projects) return
-    const rows =
-      server.sessions?.filter((s) => s.project === project && (!row || row.id === s.id)) ?? []
-    if (!rows.length) return
-    if (rows.some((s) => s.busy)) {
-      setError(t('hosting.locked'))
-      return
-    }
-    const prompt = row
-      ? t('hosting.confirmDelete', { server: host.name, project, title: row.title })
-      : t('hosting.confirmClear', { server: host.name, project, total: rows.length })
-    if (window.confirm(prompt))
-      void manage(host, { op: 'deleteSessions', project, ids: rows.map((s) => s.id) })
-  }
-  const menuHost = servers.find((s) => s.id === menu?.host.id)
   return (
     <>
-      {menu && menuHost?.online && menuHost.projects && (
-        <ContextMenuSurface
-          x={menu.x}
-          y={menu.y}
-          height={CONTEXT_MENU_PAD + 2 * CONTEXT_ROW_H}
-          onClose={() => setMenu(undefined)}
-        >
-          {menu.row ? (
-            <ContextMenuRow
-              role="menuitem"
-              icon={SquarePen}
-              label={t('sidebar.menu.rename')}
-              onSelect={() => {
-                setEditing(menu.row?.id)
-                setMenu(undefined)
-              }}
-            />
-          ) : (
-            <ContextMenuRow
-              role="menuitem"
-              icon={Plus}
-              label={t('sidebar.newSessionInProject')}
-              onSelect={() => {
-                setMenu(undefined)
-                void manage(menu.host, { op: 'create', project: menu.project })
-              }}
-            />
-          )}
-          <ContextMenuRow
-            role="menuitem"
-            danger
-            icon={Trash2}
-            label={t(menu.row ? 'sidebar.deleteSession' : 'hosting.clearSessions')}
-            disabled={pending || !menuHost.sessions?.some((s) => s.project === menu.project)}
-            onSelect={() => remove(menu.host, menu.project, menu.row)}
-          />
-        </ContextMenuSurface>
-      )}
-      {pending && (
-        <p role="status" className="text-xs text-text-muted">
-          {t('hosting.busy')}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-xs text-danger">
-          {error}
-        </p>
-      )}
       {servers.map((host) => (
-        <div key={host.id} className="mt-2 flex flex-col gap-2 text-xs text-text-muted">
-          <WatchServer host={host} />
-          {host.online === false && (
-            <span>
-              {host.name} · {t('hosting.offline')}
-            </span>
-          )}
-          {host.online && !host.projects && (
-            <p className="px-1 text-xs text-text-subtle">{t('hosting.updateNode')}</p>
-          )}
-          {(host.projects ?? [...new Set(host.sessions?.map((s) => s.project))]).map((project) => {
-            const key = host.id + project
-            const open = !collapsed.includes(key)
-            return (
-              <div key={project}>
-                <div
-                  className="flex items-center gap-1 px-1"
-                  onContextMenu={(e) => openMenu(e, host, project)}
-                >
-                  <button
-                    aria-expanded={open}
-                    onClick={() =>
-                      setCollapsed(open ? [...collapsed, key] : collapsed.filter((k) => k !== key))
-                    }
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium hover:text-text"
-                  >
-                    <Folder size={14} className="shrink-0" />
-                    <span className="truncate">{project}</span>
-                    <span
-                      className="max-w-[45%] truncate rounded bg-elevated px-1.5 py-0.5 text-[10px]"
-                      title={host.address}
-                    >
-                      {host.name}
-                    </span>
-                  </button>
-                  {host.projects && (
-                    <button
-                      type="button"
-                      title={t('hosting.manage', { name: project })}
-                      disabled={!host.online || pending}
-                      className="rounded p-1 text-text-subtle hover:bg-elevated hover:text-text"
-                      onClick={(e) => openMenu(e, host, project)}
-                    >
-                      <Ellipsis size={14} />
-                    </button>
-                  )}
-                  <button
-                    title={t('sidebar.newSessionInProject')}
-                    disabled={!host.online || pending}
-                    className="rounded p-1 hover:bg-elevated hover:text-text"
-                    onClick={() => void manage(host, { op: 'create', project })}
-                  >
-                    <Plus size={14} />
-                  </button>
-                </div>
-                {open &&
-                  host.sessions
-                    ?.filter((s) => s.project === project)
-                    .map((s) => (
-                      <div
-                        key={s.id}
-                        onContextMenu={(e) => openMenu(e, host, project, s)}
-                        className={`group flex w-full items-center gap-1 rounded-lg pr-1 hover:bg-white/5 hover:text-text ${active?.host.id === host.id && active.session === s.id ? 'bg-elevated text-text' : ''}`}
-                      >
-                        {editing === s.id ? (
-                          <input
-                            autoFocus
-                            defaultValue={s.title}
-                            maxLength={200}
-                            aria-label={t('sidebar.menu.rename')}
-                            className="my-1 ml-6 min-w-0 flex-1 rounded bg-surface px-1 py-0.5 text-text"
-                            onFocus={(e) => e.currentTarget.select()}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') {
-                                e.currentTarget.value = s.title
-                                e.currentTarget.blur()
-                              } else if (e.key === 'Enter') e.currentTarget.blur()
-                            }}
-                            onBlur={(e) => {
-                              setEditing(undefined)
-                              const title = e.currentTarget.value.trim()
-                              if (title && title !== s.title)
-                                void manage(host, { op: 'rename', session: s.id, title })
-                            }}
-                          />
-                        ) : (
-                          <button
-                            className="min-w-0 flex-1 truncate rounded-lg py-1.5 pl-6 text-left"
-                            onClick={() => showHosted({ host, session: s.id })}
-                          >
-                            {s.title}
-                          </button>
-                        )}
-                        {s.busy ? (
-                          <button
-                            title={t('sidebar.stopSession')}
-                            disabled={pending || !host.online}
-                            className="p-1.5 text-accent"
-                            onClick={() => stopSession(host, s.id)}
-                          >
-                            <Square size={12} fill="currentColor" />
-                          </button>
-                        ) : (
-                          host.projects && (
-                            <button
-                              title={t('sidebar.deleteSession')}
-                              disabled={pending || !host.online}
-                              className="rounded p-1 text-text-subtle opacity-0 hover:bg-white/5 hover:text-danger group-hover:opacity-100 group-focus-within:opacity-100"
-                              onClick={() => remove(host, project, s)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )
-                        )}
-                      </div>
-                    ))}
-              </div>
-            )
-          })}
-        </div>
+        <WatchServer key={host.id} host={host} />
       ))}
     </>
   )
@@ -334,7 +118,12 @@ export function ProjectPicker({ local }: { local: () => Promise<void> }): JSX.El
     setOpen(false)
     setError('')
     setRetry(undefined)
-    if (!window.confirm(t('hosting.uploadBody', { server: host.name }))) return
+    if (
+      !window.confirm(
+        [t('hosting.uploadBody', { server: host.name }), t('hosting.gitUpload')].join('\n\n')
+      )
+    )
+      return
     setBusy(true)
     try {
       const { session, uploadIssue } = await api.hosting.call(host.id, { op: 'upload', project })
@@ -364,9 +153,9 @@ export function ProjectPicker({ local }: { local: () => Promise<void> }): JSX.El
         if (e.key === 'Escape') setOpen(false)
       }}
     >
-      <Button
-        className="w-full"
-        variant="primary"
+      <button
+        className="press-scale flex h-9 w-full items-center justify-center gap-2 sq sq-lg rounded-lg bg-white text-sm font-medium text-black hover:bg-white/90"
+        title={t('sidebar.newProjectTitle')}
         aria-expanded={open}
         onClick={() => {
           setOpen(!open)
@@ -375,10 +164,10 @@ export function ProjectPicker({ local }: { local: () => Promise<void> }): JSX.El
         }}
         disabled={busy}
       >
-        <Folder size={16} />
-        {t(busy ? 'hosting.busy' : 'sidebar.newProject')}
+        {busy ? <BrailleSpinner className="text-sm" /> : <FolderOpen size={16} />}
+        {t('sidebar.newProject')}
         <ChevronDown size={14} />
-      </Button>
+      </button>
       {open && (
         <div className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
           <Button
@@ -495,6 +284,7 @@ function HostedAccountPicker({
           className={popoverClass}
           style={anchor}
         >
+          <p className="px-3 py-2 text-xs text-text-muted">{t('hosting.legacyModels')}</p>
           <div className="p-1">
             {data.accounts.map((account) => {
               const selected = account.id === current?.id
@@ -530,6 +320,155 @@ function HostedAccountPicker({
   )
 }
 
+type ChatAction = Extract<
+  HostAction,
+  {
+    op:
+      | 'send'
+      | 'stop'
+      | 'useProvider'
+      | 'removeQueued'
+      | 'editQueued'
+      | 'moveQueued'
+      | 'setConfig'
+      | 'compact'
+      | 'cancelTool'
+      | 'cancelSubagent'
+  }
+>
+const hiddenModels = new Set<string>()
+function HostedControls({
+  host,
+  session,
+  data,
+  offline,
+  disabled,
+  dispatch
+}: {
+  host: Host
+  session: string
+  data: HostReply
+  offline: boolean
+  disabled: boolean
+  dispatch: (action: ChatAction) => Promise<void>
+}): JSX.Element {
+  const [catalogs, setCatalogs] = useState<Record<string, ModelCatalogResult>>({})
+  const fetching = useRef(new Set<string>())
+  const loadedAt = useRef(new Map<string, number>())
+  const retryOnReconnect = useRef(new Set<string>())
+  const [loading, setLoading] = useState<Record<string, boolean>>({})
+  const ensureModels = useCallback(
+    async (id: string, refresh = false) => {
+      if (fetching.current.has(id)) return
+      const last = loadedAt.current.get(id)
+      if (!refresh && last !== undefined && Date.now() - last < 60000) return
+      fetching.current.add(id)
+      setLoading((old) => ({ ...old, [id]: true }))
+      try {
+        const result = await api.hosting
+          .call(host.id, { op: 'models', id, refresh })
+          .catch(() => null)
+        if (!result?.catalog || result.catalog.error === 'unavailable')
+          retryOnReconnect.current.add(id)
+        else retryOnReconnect.current.delete(id)
+        if (result?.catalog?.models.length) loadedAt.current.set(id, Date.now())
+        else loadedAt.current.delete(id)
+        setCatalogs((old) => ({
+          ...old,
+          [id]: result?.catalog ?? { models: [], error: 'unavailable' }
+        }))
+      } finally {
+        fetching.current.delete(id)
+        setLoading((old) => ({ ...old, [id]: false }))
+      }
+    },
+    [host.id]
+  )
+  const providers = useMemo(
+    () =>
+      data.accounts?.map((a) => ({
+        ...a,
+        defaultModel: a.model,
+        name: data.accounts!.some((other) => other.id !== a.id && other.name === a.name)
+          ? `${a.name} (${a.identity || a.id.slice(0, 6)})`
+          : a.name
+      })) ?? [],
+    [data.accounts]
+  )
+  useEffect(() => {
+    if (offline) return
+    function resume(): void {
+      if (document.hidden) return
+      for (const p of providers) void ensureModels(p.id, retryOnReconnect.current.has(p.id))
+    }
+    // Window focus can fire before networking returns. Retry once the session
+    // itself is reachable, even if the OS never dispatches an online event.
+    resume()
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('focus', resume)
+    window.addEventListener('online', resume)
+    return () => {
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('focus', resume)
+      window.removeEventListener('online', resume)
+    }
+  }, [providers, ensureModels, offline])
+  const models: Record<string, ModelInfo[]> = useMemo(
+    () => Object.fromEntries(Object.entries(catalogs).map(([id, c]) => [id, c.models])),
+    [catalogs]
+  )
+  const config = data.config!
+  const info = models[config.providerId ?? '']?.find((m) => m.id === config.model)
+  const update = (patch: Extract<HostAction, { op: 'setConfig' }>['patch']) =>
+    dispatch({ op: 'setConfig', session, patch })
+  return (
+    <>
+      <ModelPickerView
+        providers={providers}
+        config={config}
+        models={models}
+        modelsLoading={loading}
+        disabled={disabled}
+        settingsPath="/settings/hosting"
+        modelsTried={Object.fromEntries(Object.keys(catalogs).map((id) => [id, true]))}
+        modelErrors={Object.fromEntries(Object.entries(catalogs).map(([id, c]) => [id, c.error]))}
+        hiddenModels={hiddenModels}
+        ensureModels={ensureModels}
+        refreshModels={(id) => void ensureModels(id, true)}
+        selectModel={(providerId, model) => update({ providerId, model })}
+      />
+      <fieldset key={String(disabled)} disabled={disabled} className="contents">
+        <AgentPickerView
+          activeAgentId={config.agentId}
+          setActiveAgent={(agentId) =>
+            void update({ agentId: agentId === 'plan' ? 'plan' : 'build' })
+          }
+        />
+        <ThinkingPickerView
+          info={info}
+          config={config}
+          setReasoningEffort={(reasoningEffort) => void update({ reasoningEffort })}
+        />
+        <ContextPickerView
+          info={info}
+          config={config}
+          setContextLimit={(contextLimit) => void update({ contextLimit })}
+        />
+        {data.tokens && (
+          <ContextMeterView
+            {...data.tokens}
+            config={config}
+            info={info}
+            empty={!data.messages?.length}
+            compacting={false}
+            compactConversation={() => void dispatch({ op: 'compact', session })}
+          />
+        )}
+      </fieldset>
+    </>
+  )
+}
+
 export function HostedChat({ target: { host, session } }: { target: Target }): JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -538,36 +477,140 @@ export function HostedChat({ target: { host, session } }: { target: Target }): J
   const [error, setError] = useState('')
   const draftKey = `hosted:${host.id}:${session}`
   const draft = useHosting((s) => s.drafts[draftKey])
-  const title = useHosting(
-    (s) => s.servers.find((h) => h.id === host.id)?.sessions?.find((c) => c.id === session)?.title
+  const row = useHosting((s) =>
+    s.servers.find((h) => h.id === host.id)?.sessions?.find((c) => c.id === session)
   )
+  const background = useBackground()
+  const empty = !data?.messages?.length && !data?.busy
+  const opacity = backgroundOpacity(background.settings, empty)
+  const wallpaper = !!background.rendered && opacity > 0
+  const historyKey = useRef<string>()
+  const activity = useRef<number>()
+  const creating = !!row?.creating || !!row?.createFailed
   const [pending, setPending] = useState(false)
+  const [publication, setPublication] = useState<HostReply>()
+  const [publishing, setPublishing] = useState(false)
+  const [git, setGit] = useState<HostReply['git']>()
+  useEffect(() => {
+    if (!data?.gitTransfer) return
+    let active = true
+    void api.hosting
+      .call(host.id, { op: 'gitInfo', session })
+      .then((reply) => {
+        if (active) setGit(reply.git)
+      })
+      .catch(() => {
+        if (active) setGit(undefined)
+      })
+    return () => {
+      active = false
+    }
+  }, [host.id, session, data?.gitTransfer, data?.busy])
+  async function publish(): Promise<void> {
+    if (publishing || !row) return
+    setPublishing(true)
+    setError('')
+    setPublication(undefined)
+    try {
+      setPublication(
+        await api.hosting.call(host.id, {
+          op: 'publishPR',
+          session,
+          title: row.title.slice(0, 200)
+        })
+      )
+    } catch (e) {
+      setError(t(hostingError(e)))
+    } finally {
+      setPublishing(false)
+    }
+  }
   const [revision, setRevision] = useState(0)
   const [pin, setPin] = useState(0)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [file, setFile] = useState<WorkspaceSelection | null>(null)
+  const inspection = useWorkspaceInspection(
+    undefined,
+    inspectorOpen,
+    data?.cwd ? draftKey : undefined
+  )
+  const selection =
+    inspectorOpen && file && inspection.snapshot?.roots.some((r) => r.id === file.rootId)
+      ? file
+      : null
+  const closeInspector = (): void => {
+    setInspectorOpen(false)
+    setFile(null)
+  }
   useEffect(() => {
+    if (creating) return
     let closed = false,
       timer: ReturnType<typeof setTimeout>
     async function read(): Promise<void> {
-      const result = await api.hosting.call(host.id, { op: 'read', session }).catch(() => null)
+      const result = await api.hosting
+        .call(host.id, { op: 'read', session, historyKey: historyKey.current })
+        .catch(() => null)
       if (closed) return
       setOffline(!result)
-      if (result) setData(result)
-      timer = setTimeout(read, result?.busy ? 1000 : 3000)
+      if (result) {
+        historyKey.current = result.historyKey
+        const now = Date.now()
+        const origin = now - (result.activityAge ?? 0)
+        if (!result.busy) activity.current = undefined
+        else if (
+          !activity.current ||
+          (result.activityAge !== undefined && Math.abs(activity.current - origin) > 750)
+        )
+          activity.current = origin
+        setData((old) => ({
+          ...result,
+          accounts:
+            JSON.stringify(old?.accounts) === JSON.stringify(result.accounts)
+              ? old?.accounts
+              : result.accounts,
+          messages: result.messages ?? old?.messages,
+          tokens: result.tokens ?? old?.tokens
+        }))
+        useHosting.setState((state) => {
+          const server = state.servers.find((s) => s.id === host.id)
+          const item = server?.sessions?.find((c) => c.id === session)
+          if (!item || item.busy === !!result.busy) return state
+          return {
+            servers: state.servers.map((s) =>
+              s !== server
+                ? s
+                : {
+                    ...s,
+                    sessions: s.sessions?.map((c) =>
+                      c === item ? { ...c, busy: !!result.busy } : c
+                    )
+                  }
+            )
+          }
+        })
+      }
+      timer = setTimeout(read, result?.busy && !document.hidden ? 550 : 3000)
     }
     void read()
     return () => {
       closed = true
       clearTimeout(timer)
     }
-  }, [host.id, session, revision])
-  async function dispatch(
-    action: Extract<HostAction, { op: 'send' | 'stop' | 'useProvider' | 'removeQueued' }>
-  ): Promise<void> {
+  }, [host.id, session, revision, creating])
+  async function dispatch(action: ChatAction): Promise<void> {
     if (pending || offline) return
     setPending(true)
     setError('')
     try {
-      await api.hosting.call(host.id, action)
+      const reply = await api.hosting.call(host.id, action)
+      if (reply.config)
+        setData((old) => ({
+          ...old,
+          config: reply.config,
+          model: reply.config!.model,
+          providerId: reply.config!.providerId
+        }))
       if (action.op === 'send') {
         setHostedDraft(draftKey, action.requestId)
         setPin((n) => n + 1)
@@ -576,130 +619,337 @@ export function HostedChat({ target: { host, session } }: { target: Target }): J
       void refreshHost(host)
     } catch (e) {
       setError(t(hostingError(e)))
+      if (action.op === 'editQueued') throw Error(t(hostingError(e)))
     } finally {
       setPending(false)
     }
   }
   const stopHosted = (): void => void dispatch({ op: 'stop', session })
-  const messages: Message[] = (data?.messages ?? []).map((m) => {
-    const content = [
-      m.content,
-      ...(m.attachments ?? []).map((name) => t('hosting.attachment', { name })),
-      m.failure
-    ]
-      .filter(Boolean)
-      .join('\n\n')
-    return {
-      id: m.id,
-      chatId: draftKey,
-      role: m.role === 'user' ? 'user' : m.role === 'system' ? 'system' : 'assistant',
-      content,
-      parts: [{ type: 'text', text: content }],
-      createdAt: m.createdAt ?? 0
-    }
-  })
+  const messages: Message[] = useMemo(
+    () =>
+      (data?.messages ?? []).map((m): Message => {
+        const content = [
+          m.content,
+          ...(m.attachments ?? []).map((name) => t('hosting.attachment', { name })),
+          m.failure
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+        return {
+          id: m.id,
+          chatId: draftKey,
+          role: m.role === 'user' ? 'user' : m.role === 'system' ? 'system' : 'assistant',
+          content,
+          parts: m.parts?.length
+            ? [...m.parts, ...(m.failure ? [{ type: 'text' as const, text: m.failure }] : [])]
+            : [{ type: 'text', text: content }],
+          createdAt: m.createdAt ?? 0
+        }
+      }),
+    [data?.messages, draftKey, t]
+  )
+  const locked = !data || pending || offline || !!data.busy || !!data.queue?.length
   return (
-    <main className="flex h-full min-w-0 flex-1 flex-col bg-bg text-text">
-      <div className="titlebar reserve-controls-right flex h-12 shrink-0 items-center gap-2 px-5 text-xs text-text-muted">
-        <span className="truncate">{title ?? host.name}</span>
-        <button
-          className="no-drag ml-auto rounded p-1 hover:bg-elevated"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          title={t('hosting.back')}
-          onClick={() => showHosted(null)}
+    <div
+      className="@container/chat relative flex h-full min-w-0 flex-1 bg-bg"
+      data-inspector-open={inspectorOpen || undefined}
+      data-file-open={!!selection || undefined}
+      data-shared-pane={
+        (background.settings.sidebarStyle !== 'default' && !!background.rendered) || undefined
+      }
+    >
+      <main
+        className="chat-background-host relative isolate flex h-full min-h-0 min-w-0 flex-1 flex-col text-text"
+        data-wallpaper={wallpaper || undefined}
+        data-glass={(wallpaper && background.settings.glass) || undefined}
+        style={{ '--chat-wallpaper-opacity': opacity } as React.CSSProperties}
+      >
+        {wallpaper && background.settings.sidebarStyle === 'default' && (
+          <ChatBackground empty={empty} />
+        )}
+        <div
+          {...(selection ? { inert: '' } : {})}
+          className="titlebar reserve-controls-right flex h-12 shrink-0 items-center gap-2 px-4"
         >
-          <X size={16} />
-        </button>
-      </div>
-      {messages.length === 100 && (
-        <p className="text-center text-xs text-text-muted">{t('hosting.history')}</p>
-      )}
-      {!messages.length && !data?.busy ? (
-        <div className="flex flex-1 items-center justify-center text-lg font-semibold">
-          {data && t('hosting.empty', { server: host.name })}
+          <FolderOpen className="h-4 w-4 shrink-0 text-text-muted" />
+          <span className="min-w-0 truncate text-sm font-medium">{row?.title ?? host.name}</span>
+          {data?.cwd ? (
+            <WorkspacePath chat={{ workspacePath: data.cwd, worktreePath: null, repos: null }} />
+          ) : (
+            <span className="truncate text-xs text-text-subtle">{row?.project}</span>
+          )}
+          {data?.info && (data.info.description || data.info.tasks.length > 0) && (
+            <button
+              type="button"
+              title={t('chat.descriptionAndTasks')}
+              aria-expanded={infoOpen}
+              className="press-scale flex shrink-0 items-center gap-1 sq sq-md rounded-md px-1.5 py-0.5 text-[11px] text-text-subtle hover:bg-white/5 hover:text-text"
+              onClick={() => setInfoOpen((v) => !v)}
+            >
+              <ListTree size={14} />
+              {data.info.tasks.length > 0 && (
+                <span className="tabular-nums">
+                  {data.info.tasks.filter((task) => task.status === 'completed').length}/
+                  {data.info.tasks.length}
+                </span>
+              )}
+              <ChevronRight
+                size={12}
+                className={`transition-transform duration-200 ease-out-quart ${infoOpen ? 'rotate-90' : ''}`}
+              />
+            </button>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {data?.cwd && (
+              <WorkspaceSummary
+                snapshot={inspection.snapshot}
+                failed={inspection.failed}
+                open={inspectorOpen}
+                onToggle={() => (inspectorOpen ? closeInspector() : setInspectorOpen(true))}
+              />
+            )}
+            <button
+              className="no-drag rounded p-1 text-text-muted hover:bg-elevated"
+              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+              title={t('hosting.back')}
+              onClick={() => showHosted(null)}
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
-      ) : (
-        <CanvasTranscript
-          hosted
-          chatId={draftKey}
-          messages={messages}
-          streaming={data?.busy ? (data.live ? [{ type: 'text', text: data.live }] : []) : null}
-          pinSignal={pin}
-          onCancelSubagent={stopHosted}
-          onCancelTool={stopHosted}
+        <div {...(selection ? { inert: '' } : {})} className="flex min-h-0 flex-1 flex-col">
+          {row?.createFailed && (
+            <div
+              role="alert"
+              className="flex items-center justify-center gap-2 p-2 text-xs text-danger"
+            >
+              {t('hosting.retryCreate')}
+              <Button
+                size="sm"
+                onClick={() =>
+                  void createHosted(host, row.project, row).catch(() =>
+                    setError(t('hosting.error'))
+                  )
+                }
+              >
+                {t('common.retry')}
+              </Button>
+            </div>
+          )}
+          {infoOpen && data?.info && <SessionInfo chat={data.info} />}
+          {messages.length === 100 && (
+            <p className="text-center text-xs text-text-muted">{t('hosting.history')}</p>
+          )}
+          {!messages.length && !data?.busy ? (
+            <div className="min-h-0 flex-1" />
+          ) : (
+            <CanvasTranscript
+              hosted
+              transparent={wallpaper}
+              hostedActivityStart={activity.current}
+              chatId={draftKey}
+              messages={messages}
+              streaming={
+                data?.busy
+                  ? (data.liveParts ?? (data.live ? [{ type: 'text', text: data.live }] : []))
+                  : null
+              }
+              pinSignal={pin}
+              onCancelSubagent={(subChatId) =>
+                void dispatch({ op: 'cancelSubagent', session, subChatId })
+              }
+              onCancelTool={(callId) => void dispatch({ op: 'cancelTool', session, callId })}
+            />
+          )}
+          <div className="max-h-36 overflow-auto px-4">
+            <div className="mx-auto max-w-3xl">
+              {data?.paused && <p className="text-xs text-text-muted">{t('hosting.paused')}</p>}
+              {data?.queued?.length ? (
+                <Queue>
+                  <QueueSection defaultOpen>
+                    <QueueSectionTrigger>
+                      <QueueSectionLabel
+                        label={t('chat.queued')}
+                        count={data.queued.length}
+                        icon={<ListTree className="h-3.5 w-3.5 text-text-subtle" />}
+                      />
+                      {data.busy && (
+                        <span className="ml-auto text-[10px] text-text-subtle">
+                          {t('chat.runsAfterReply')}
+                        </span>
+                      )}
+                    </QueueSectionTrigger>
+                    <QueueSectionContent>
+                      <QueueList>
+                        {data.queued.map((q, i) => (
+                          <QueuedMessage
+                            key={q.id}
+                            item={{ ...q, chatId: draftKey, state: 'pending' }}
+                            index={i}
+                            total={data.queued!.length}
+                            pending={offline || pending}
+                            actions={{
+                              editQueued: (id, text, images) =>
+                                dispatch({ op: 'editQueued', id, session, text, images }),
+                              removeQueued: (id) => dispatch({ op: 'removeQueued', id, session }),
+                              moveQueued: (id, direction) =>
+                                dispatch({ op: 'moveQueued', id, session, direction })
+                            }}
+                          />
+                        ))}
+                      </QueueList>
+                    </QueueSectionContent>
+                  </QueueSection>
+                </Queue>
+              ) : (
+                data?.queue?.map((q, i) => (
+                  <p
+                    key={data.queueIds?.[i] ?? i}
+                    className="flex items-center gap-2 py-1 text-xs text-text-muted"
+                  >
+                    <span className="flex-1 truncate">
+                      {t('hosting.queued')}: {q}
+                    </span>
+                    {data.queueIds?.[i] && (
+                      <button
+                        title={t('common.remove')}
+                        disabled={offline || pending}
+                        onClick={() =>
+                          void dispatch({ op: 'removeQueued', session, id: data.queueIds![i] })
+                        }
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </p>
+                ))
+              )}
+            </div>
+          </div>
+          {error && (
+            <div className="px-4">
+              <p role="alert" className="mx-auto mb-2 max-w-3xl text-xs text-danger">
+                {error}
+              </p>
+            </div>
+          )}
+          {publication?.published && (
+            <div
+              className="mx-auto mb-2 w-full max-w-3xl px-4 text-xs text-text-muted"
+              role="status"
+            >
+              <button
+                className="underline"
+                onClick={() => void api.system.openExternal(publication.published!)}
+              >
+                {publication.pushedBranch
+                  ? t('hosting.finishPR', { branch: publication.pushedBranch })
+                  : t('hosting.viewPR')}
+              </button>
+            </div>
+          )}
+          <Composer
+            chatId={draftKey}
+            sending={data?.busy}
+            onStop={!pending && !offline ? stopHosted : undefined}
+            onSend={(text, images) =>
+              draft && dispatch({ op: 'send', session, text, images, requestId: draft.requestId })
+            }
+            hosted={{
+              draft,
+              supportsImages: !!data?.supportsImages,
+              update: (fn) => {
+                setHostedDraft(draftKey, fn)
+                setError('')
+              },
+              pending,
+              disabled: offline || !data?.model,
+              placeholder: t('hosting.prompt', { server: host.name }),
+              controls:
+                data?.config && data.accounts?.length ? (
+                  <HostedControls
+                    data={data}
+                    host={host}
+                    session={session}
+                    offline={offline}
+                    disabled={locked}
+                    dispatch={dispatch}
+                  />
+                ) : (
+                  <HostedAccountPicker
+                    data={data}
+                    disabled={locked}
+                    onSelect={(id) => void dispatch({ op: 'useProvider', session, id })}
+                  />
+                )
+            }}
+          />
+          <StripRow>
+            {(git?.branch || row?.branch) && (
+              <span className="flex min-w-0 items-center gap-1.5 text-text-muted">
+                <GitBranch size={13} />
+                <span className="truncate">{git?.branch || row?.branch}</span>
+              </span>
+            )}
+            <button
+              type="button"
+              className={triggerClass}
+              onClick={() => navigate('/settings/hosting')}
+              title={host.address}
+            >
+              <Server size={13} />
+              <span className="truncate">{host.name}</span>
+            </button>
+            {offline && <span className="text-danger">{t('hosting.offline')}</span>}
+            {git && !git.hasOrigin && (
+              <span className="truncate text-text-subtle" title={t('hosting.publishSnapshot')}>
+                {t('hosting.desktopGit')}
+              </span>
+            )}
+            {data?.gitTransfer && (
+              <button
+                type="button"
+                className={`${triggerClass} ml-auto shrink-0 disabled:opacity-50`}
+                title={t(git?.hasOrigin ? 'hosting.publish' : 'hosting.publishSnapshot')}
+                disabled={publishing || !row || locked}
+                onClick={() => void publish()}
+              >
+                {publishing ? <BrailleSpinner className="text-xs" /> : <GitPullRequest size={13} />}
+                {t('hosting.publish')}
+              </button>
+            )}
+            {data && !data.gitTransfer && (
+              <span
+                className="truncate text-text-subtle"
+                title={t(data.config ? 'hosting.upgradeGit' : 'hosting.legacyModels')}
+              >
+                {t(data.config ? 'hosting.upgradeGit' : 'hosting.legacyModels')}
+              </span>
+            )}
+          </StripRow>
+        </div>
+        {selection && (
+          <WorkspaceFileCanvas
+            key={JSON.stringify(selection)}
+            sessionId={draftKey}
+            snapshot={inspection.snapshot}
+            selection={selection}
+            onEdit={() => setFile({ ...selection, comparison: false })}
+            onBack={() => setFile(null)}
+          />
+        )}
+      </main>
+      {inspectorOpen && (
+        <WorkspaceInspector
+          key={inspection.snapshot?.roots.map((r) => r.id).join(',')}
+          sessionId={draftKey}
+          snapshot={inspection.snapshot}
+          failed={inspection.failed}
+          onSelect={setFile}
+          onClose={closeInspector}
         />
       )}
-      <div className="max-h-36 overflow-auto px-4">
-        <div className="mx-auto max-w-3xl">
-          {data?.paused && <p className="text-xs text-text-muted">{t('hosting.paused')}</p>}
-          {data?.queue?.map((q, i) => (
-            <p
-              key={data.queueIds?.[i] ?? i}
-              className="flex items-center gap-2 py-1 text-xs text-text-muted"
-            >
-              <span className="flex-1 truncate">
-                {t('hosting.queued')}: {q}
-              </span>
-              {data.queueIds?.[i] && (
-                <button
-                  title={t('common.remove')}
-                  disabled={offline || pending}
-                  onClick={() =>
-                    void dispatch({ op: 'removeQueued', session, id: data.queueIds![i] })
-                  }
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </p>
-          ))}
-        </div>
-      </div>
-      {error && (
-        <div className="px-4">
-          <p role="alert" className="mx-auto mb-2 max-w-3xl text-xs text-danger">
-            {error}
-          </p>
-        </div>
-      )}
-      <Composer
-        chatId={draftKey}
-        sending={data?.busy}
-        onStop={!pending && !offline ? stopHosted : undefined}
-        onSend={(text, images) =>
-          draft && dispatch({ op: 'send', session, text, images, requestId: draft.requestId })
-        }
-        hosted={{
-          draft,
-          supportsImages: !!data?.supportsImages,
-          update: (fn) => {
-            setHostedDraft(draftKey, fn)
-            setError('')
-          },
-          pending,
-          disabled: offline || !data?.model,
-          placeholder: t('hosting.prompt', { server: host.name }),
-          controls: (
-            <HostedAccountPicker
-              data={data}
-              disabled={!data || pending || offline || !!data.busy || !!data.queue?.length}
-              onSelect={(id) => void dispatch({ op: 'useProvider', session, id })}
-            />
-          )
-        }}
-      />
-      <StripRow>
-        <button
-          type="button"
-          className={triggerClass}
-          onClick={() => navigate('/settings/hosting')}
-          title={host.address}
-        >
-          <Server size={13} />
-          <span className="truncate">{host.name}</span>
-        </button>
-        {offline && <span className="text-danger">{t('hosting.offline')}</span>}
-      </StripRow>
-    </main>
+    </div>
   )
 }

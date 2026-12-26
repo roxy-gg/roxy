@@ -2,6 +2,8 @@ import { app, safeStorage, dialog } from 'electron'
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
+import { createHash } from 'node:crypto'
+import { isSeedProviderId } from '../../shared/providers'
 import * as repo from '../db/repo'
 import { exportGlobalSkills } from '../services/skills'
 import {
@@ -17,10 +19,25 @@ import {
 import { snapshot, SnapshotError } from './files'
 import { post } from './transport'
 import { openApproval } from './signin'
+import { publishFromDesktop, sourceBase } from './repository'
 
 const listeners = new Map<string, () => void>()
 
-const stored = serverSchema.extend({ token: z.string() })
+const stored = serverSchema.extend({
+  token: z.string(),
+  checkouts: z.record(z.string(), z.object({ dir: z.string(), origin: z.string() })).optional()
+})
+// Only a local folder selected by this device may be remembered. Never expose
+// its path through the public host list or send it to the node.
+function remember(id: string, generation: string, dir?: string, origin?: string): void {
+  const hosts = read()
+  const host = hosts.find((h) => h.id === id)
+  if (!host) return
+  const checkouts = (host.checkouts ??= {})
+  if (dir && origin) checkouts[generation] = { dir, origin }
+  else delete checkouts[generation]
+  save(hosts)
+}
 const file = () => join(app.getPath('userData'), 'hosting.json')
 function read(): z.infer<typeof stored>[] {
   return existsSync(file()) ? stored.array().parse(JSON.parse(readFileSync(file(), 'utf8'))) : []
@@ -33,25 +50,34 @@ function save(hosts: z.infer<typeof stored>[]): void {
 export function list(): Host[] {
   return read().map((h) => serverSchema.parse(h))
 }
-export function subscriptions(): ServerAccount[] {
+export function subscriptions(hostId?: string): ServerAccount[] {
   const settings = repo.getSettings()
   return repo
     .listConnectedProviders()
-    .filter((p) => p.enabled && subscriptionIds.includes(p.seedId))
+    .filter(
+      (p) =>
+        p.enabled &&
+        (subscriptionIds.includes(p.seedId) ||
+          (hostId && p.auth === 'api-key' && isSeedProviderId(p.seedId)))
+    )
+    .sort(
+      (a, b) =>
+        Number(b.id === settings.activeProviderId) - Number(a.id === settings.activeProviderId)
+    )
     .map(({ id, seedId, name, identity, defaultModel }) => ({
-      id,
+      id: hostId
+        ? createHash('sha256')
+            .update(JSON.stringify([hostId, seedId, id]))
+            .digest('hex')
+        : id,
       seedId,
       name,
-      identity,
+      identity: subscriptionIds.includes(seedId) ? identity : undefined,
       model:
         (id === settings.activeProviderId ? settings.activeModel : null) ??
         repo.listRecentModels(id)[0]?.model ??
         defaultModel
     }))
-    .sort(
-      (a, b) =>
-        Number(b.id === settings.activeProviderId) - Number(a.id === settings.activeProviderId)
-    )
 }
 export function forget(id: string): void {
   for (const [key, close] of listeners)
@@ -72,9 +98,14 @@ export async function pair(name: string, address: string, key: string): Promise<
   const host = { name: name.trim(), address: address.trim(), id: match[1] }
   const result = await post(host.address, host.id, { key: match[2] })
   const token = z.object({ token: z.string().regex(/^[0-9a-f]{64}$/) }).parse(result).token
+  const existing = read()
   save([
-    ...read().filter((h) => h.id !== host.id),
-    { ...host, token: safeStorage.encryptString(token).toString('base64') }
+    ...existing.filter((h) => h.id !== host.id),
+    {
+      ...existing.find((h) => h.id === host.id),
+      ...host,
+      token: safeStorage.encryptString(token).toString('base64')
+    }
   ])
   return host
 }
@@ -89,6 +120,22 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
     )
   const input = parsed.data
   const token = safeStorage.decryptString(Buffer.from(host.token, 'base64'))
+  const send = (operation: unknown) => post(host.address, id, operation, token)
+  if (input.op === 'publishPR') {
+    const { session, title } = input
+    const state = replySchema.parse(await send({ op: 'list' }))
+    const row = state.sessions?.find((s) => s.id === session)
+    const generation = row && state.generations?.[row.project]
+    if (!generation) throw Error('gitMismatch')
+    const saved = host.checkouts?.[generation]
+    const known =
+      saved && (await sourceBase(saved.dir).catch(() => null))?.origin === saved.origin
+        ? saved.dir
+        : undefined
+    return publishFromDesktop(session, title, send, known, (dir, origin) =>
+      remember(id, generation, dir, origin)
+    )
+  }
   let body: unknown = input
   if (input.op === 'upload') {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
@@ -97,7 +144,6 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
     const project = input.project ?? basename(selected)
     if (!projectName.safeParse(project).success)
       return { uploadIssue: { reason: 'name', path: project } }
-    const send = (operation: unknown) => post(host.address, id, operation, token)
     let ticket: string | undefined
     try {
       const state = replySchema.parse(await send({ op: 'list' }))
@@ -108,12 +154,27 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
           return { uploadIssue: { reason: 'name', path: project } }
         return replySchema.parse(await send(await snapshot(selected, project)))
       }
+      const source = () =>
+        sourceBase(selected).catch(() => {
+          throw new SnapshotError({ reason: 'gitBase', path: project })
+        })
+      const base = state.gitTransfer ? await source() : undefined
       const started = await send({ op: 'beginUpload', project })
       ticket = z.object({ ticket: z.string().uuid() }).parse(started).ticket
       await snapshot(selected, project, async (files) => {
         await send({ op: 'uploadBatch', ticket, files })
       })
-      return replySchema.parse(await send({ op: 'finishUpload', ticket }))
+      if (state.gitTransfer && JSON.stringify(base) !== JSON.stringify(await source()))
+        throw new SnapshotError({ reason: 'gitBase', path: project })
+      const reply = replySchema.parse(await send({ op: 'finishUpload', ticket, base }))
+      if (reply.generation && base?.origin?.startsWith('https://github.com/')) {
+        try {
+          remember(id, reply.generation, selected, base.origin)
+        } catch {
+          /* Upload completed; fall back to the picker. */
+        }
+      }
+      return reply
     } catch (error) {
       if (ticket) await send({ op: 'abortUpload', ticket }).catch(() => {})
       if (error instanceof SnapshotError) return { uploadIssue: error.issue }
@@ -130,6 +191,7 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
     const servers = choices.mcp ? repo.listMcpServers() : []
     body = {
       op: 'setup',
+      profiles: choices.profiles ? subscriptions(id) : undefined,
       preferences: choices.preferences
         ? {
             reasoningEffort,
@@ -172,7 +234,10 @@ export async function call(id: string, value: unknown): Promise<HostReply> {
   }
   const result = await post(host.address, id, body, token)
   const reply = replySchema.parse(result)
+  if (input.op === 'deleteProject' && host.checkouts?.[input.generation])
+    remember(id, input.generation)
   if (input.op === 'authorize') {
+    if (reply.attempt?.status === 'connected') return reply
     const { url } = z.object({ url: z.string().url() }).parse(result)
     const attempt = reply.attempt
     if (!attempt) throw Error('provider')
