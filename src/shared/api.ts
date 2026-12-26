@@ -1,5 +1,7 @@
 import type { WorkspaceInspectorApi } from './workspace-inspector'
 import type { NarreteCaptureResult } from './narrete'
+import type { StyleCard, AnimationPage } from './animation-library'
+import type { AnimationPreferences, AnimationState } from './animation-tools'
 import type { CheatPreferences, CheatResult, CheatSource, CheatState } from './cheat'
 import type {
   EngineeringPreferences,
@@ -820,6 +822,21 @@ export type SetWorktreeRootResult =
 
 export interface RoxyApi {
   hosting: import('./hosting').HostingApi
+  animation: {
+    installAlpine(): Promise<void>
+    installBlocks(): Promise<void>
+    demo(id: string, play: boolean): Promise<string>
+    browse(query: string, cursor: number): Promise<AnimationPage>
+    media(id: string, key: 'thumbnail' | 'preview'): Promise<string>
+    library(): Promise<StyleCard[]>
+    guide(id: string): Promise<string>
+    importLibrary(): Promise<boolean>
+    state(): Promise<AnimationState>
+    update(patch: Partial<AnimationPreferences>): Promise<void>
+    install(workshopOnly?: boolean): Promise<void>
+    cancel(): Promise<void>
+    onChanged(callback: (state: AnimationState) => void): () => void
+  }
   cheat: {
     state(): Promise<CheatState>
     update(patch: Partial<CheatPreferences>): Promise<CheatResult>

@@ -1,3 +1,4 @@
+import { runAnimationTool } from '../services/animation-tools'
 import { runCheatTool, cheatTurn } from '../services/cheat'
 import { runEngineeringTool, engineeringTurn } from '../services/engineering-tools'
 /**
@@ -56,6 +57,7 @@ import { renameWorkstreamBranch, syncBranchToTitle } from '../services/worktree'
 
 export interface ToolContext {
   cwd: string
+  animationAllowed?: boolean
   /** The session (chat id) this turn runs in — the target of session-metadata tools. */
   sessionId?: string
   /**
@@ -198,6 +200,20 @@ export async function runTool(
 ): Promise<ToolResult> {
   try {
     switch (name) {
+      case 'alpine_guide':
+      case 'alpine_preview':
+      case 'alpine_render':
+      case 'block_story_preview':
+      case 'block_story_render':
+      case 'shorts_guide':
+      case 'shorts_preview':
+      case 'shorts_render':
+      case 'animation_style':
+      case 'animation_preview':
+      case 'animation_render':
+        if (!ctx.animationAllowed || !ctx.cwd)
+          return { ok: false, output: 'Animation tools are not available in this turn.' }
+        return await runAnimationTool(name, input, ctx.cwd, ctx.signal, ctx.onChunk)
       case 'rea_tools': {
         const engineering = await engineeringTurn()
         const cheat = await cheatTurn()

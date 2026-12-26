@@ -20,16 +20,12 @@ export class WallpaperFailure extends Error {
   }
 }
 
-export class WallpaperClient {
-  private readonly base: URL
-  private readonly thumbnails = new Map<string, Promise<string>>()
-  private readonly previews = new Map<string, Promise<string | null>>()
-  private cacheWork: Promise<unknown> = Promise.resolve()
-  private reconciledCache = false
+export class WorkshopClient {
+  protected readonly base: URL
   constructor(
     base = process.env.ROXY_CATALOG_BASE || 'https://roxy.gg',
     private readonly fetchImpl: typeof fetch = fetch,
-    private readonly cacheDirectory?: () => string
+    protected readonly cacheDirectory?: () => string
   ) {
     this.base = new URL(base)
     if (
@@ -55,7 +51,7 @@ export class WallpaperClient {
     }
   }
 
-  private async request(
+  protected async request(
     route: string,
     max: number,
     init?: RequestInit,
@@ -109,12 +105,18 @@ export class WallpaperClient {
     }
   }
 
-  private async json(route: string, init?: RequestInit): Promise<any> {
+  protected async json(route: string, init?: RequestInit): Promise<any> {
     const response = await this.request(route, 512 * 1024, init)
     if (response.type !== 'application/json') throw Error('Invalid response')
     return JSON.parse(response.bytes.toString('utf8'))
   }
+}
 
+export class WallpaperClient extends WorkshopClient {
+  private readonly thumbnails = new Map<string, Promise<string>>()
+  private readonly previews = new Map<string, Promise<string | null>>()
+  private cacheWork: Promise<unknown> = Promise.resolve()
+  private reconciledCache = false
   private wallpaper(raw: any): Wallpaper {
     if (
       !raw ||

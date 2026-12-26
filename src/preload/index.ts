@@ -1,3 +1,4 @@
+import type { AnimationState } from '../shared/animation-tools'
 import type { CheatState } from '../shared/cheat'
 import type { EngineeringState } from '../shared/engineering-tools'
 import { contextBridge, ipcRenderer } from 'electron'
@@ -36,6 +37,26 @@ const roxy: RoxyApi = {
     pair: (name, address, key) => ipcRenderer.invoke(CHANNELS.hostingPair, name, address, key),
     forget: (id) => ipcRenderer.invoke(CHANNELS.hostingForget, id),
     call: (id, action) => ipcRenderer.invoke(CHANNELS.hostingCall, id, action)
+  },
+  animation: {
+    demo: (id, play) => ipcRenderer.invoke(CHANNELS.animationDemo, id, play),
+    browse: (query, cursor) => ipcRenderer.invoke(CHANNELS.animationBrowse, query, cursor),
+    media: (id, key) => ipcRenderer.invoke(CHANNELS.animationMedia, id, key),
+    library: () => ipcRenderer.invoke(CHANNELS.animationLibrary),
+    guide: (id) => ipcRenderer.invoke(CHANNELS.animationGuide, id),
+    importLibrary: () => ipcRenderer.invoke(CHANNELS.animationImport),
+    state: () => ipcRenderer.invoke(CHANNELS.animationState),
+    update: (patch) => ipcRenderer.invoke(CHANNELS.animationUpdate, patch),
+    install: (workshopOnly) => ipcRenderer.invoke(CHANNELS.animationInstall, workshopOnly),
+    installBlocks: () => ipcRenderer.invoke(CHANNELS.blockInstall),
+    installAlpine: () => ipcRenderer.invoke(CHANNELS.alpineInstall),
+    cancel: () => ipcRenderer.invoke(CHANNELS.animationCancel),
+    onChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, state: AnimationState): void =>
+        callback(state)
+      ipcRenderer.on(CHANNELS.animationChanged, handler)
+      return () => ipcRenderer.removeListener(CHANNELS.animationChanged, handler)
+    }
   },
   cheat: {
     state: () => ipcRenderer.invoke(CHANNELS.cheatState),

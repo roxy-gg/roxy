@@ -68,6 +68,8 @@ async function main(): Promise<void> {
     'the search index and actual settings navigation must cover the same sections'
   )
   assert.equal(search('cheat')[0].entry.target, 'settings-cheat-title')
+  assert.equal(search('animation tools')[0].entry.target, 'settings-animation-title')
+  assert.equal(pages[pages.findIndex((page) => page.section === 'cheat') + 1].section, 'animation')
   assert.equal(search('replay onboarding')[0].entry.target, 'settings-onboarding-title')
   for (const entry of SETTINGS_SEARCH) {
     assert(i18n.exists(entry.title), entry.title)

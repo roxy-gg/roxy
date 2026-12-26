@@ -1,6 +1,6 @@
 {
   "name": "roxy",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "Roxy — an open-source AI coding agent for engineers.",
   "main": "./out/main/index.js",
   "author": "Roxy (https://github.com/roxy-gg/roxy)",
@@ -94,6 +94,10 @@
     "smoke:background-ui": "electron test/canvas/background-smoke.cjs",
     "smoke:canvas": "electron test/canvas/smoke.cjs && electron test/canvas/mentions-smoke.cjs && electron test/canvas/subagents-smoke.cjs",
     "smoke:animation": "electron test/canvas/animation.cjs",
+    "smoke:animation-tools": "esbuild test/animation-tools.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/animation-tools.cjs && electron test/.out/animation-tools.cjs",
+    "smoke:shorts": "esbuild test/shorts-studio.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/shorts.cjs && node test/.out/shorts.cjs",
+    "smoke:blocks": "esbuild test/block-studio.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/blocks.cjs && node test/.out/blocks.cjs",
+    "smoke:alpine": "esbuild test/alpine.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/alpine.cjs && node test/.out/alpine.cjs",
     "smoke:scrollbars": "electron test/canvas/scrollbars-smoke.cjs",
     "perf:canvas": "electron test/canvas/performance.cjs",
     "smoke:diff": "esbuild test/canvas/diff.ts --bundle --platform=node --format=cjs --packages=external --outfile=test/.out/diff.cjs && node test/.out/diff.cjs",

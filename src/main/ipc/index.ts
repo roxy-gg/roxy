@@ -5,6 +5,7 @@ import {
   readWorkspace,
   writeWorkspace
 } from '../services/workspace-inspector'
+import { registerAnimationIpc, resetAnimationTools } from '../services/animation-tools'
 import { registerCheatIpc, resetCheatTools, closeCheatSession } from '../services/cheat'
 import { registerEngineeringIpc, resetEngineeringTools } from '../services/engineering-tools'
 import { closeEngineeringSession } from '../services/engineering-runtime'
@@ -271,6 +272,7 @@ export function registerIpc(): void {
   registerNotificationSoundIpc()
   registerEngineeringIpc()
   registerCheatIpc()
+  registerAnimationIpc()
   // ---- settings ----
   ipcMain.handle(CHANNELS.settingsGetAll, () => repo.getSettings())
   ipcMain.handle(
@@ -322,6 +324,7 @@ export function registerIpc(): void {
     await resetVoice()
     await resetEngineeringTools()
     await resetCheatTools()
+    await resetAnimationTools()
     // "Wipes all providers" has to include the subscription tokens held by the
     // sidecar, which resetAll() can't see - they aren't in the database. Every
     // sidecar-backed provider has to be named: disconnecting one now leaves the

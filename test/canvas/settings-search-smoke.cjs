@@ -79,6 +79,13 @@ app.whenReady().then(async () => {
     })
     await win.loadURL(`${url}?appearance`)
     await until(`!!document.querySelector('#settings-search')`)
+    // Electron only delivers sendInputEvent to the focused web contents.
+    win.focus()
+    win.webContents.focus()
+    await until(`document.hasFocus()`)
+    await evaluate(
+      `await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))`
+    )
     await evaluate(`document.querySelector('#settings-search').blur()`)
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'f', modifiers: ['control'] })
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'f', modifiers: ['control'] })
@@ -219,6 +226,123 @@ app.whenReady().then(async () => {
       1,
       'the search destination ID stays unique after Cheat Tools loads'
     )
+    await input('#settings-search', 'animation tools')
+    await until(`document.querySelectorAll('#settings-search-results button').length >= 1`)
+    await click('#settings-search-results button')
+    await until(`!!document.querySelector('#settings-animation-title.settings-search-target')`)
+    await until(`document.querySelectorAll('[data-path]').length===4`)
+    assert(
+      await evaluate(
+        `return !document.querySelector('[data-animation-setup]').hidden && !document.querySelector('[data-advanced]').open`
+      )
+    )
+    await click('[data-animation-tools] header [role=switch]')
+    const assertActive = async (mode, prefix) => {
+      await until(
+        `document.querySelector('[data-active-mode=${mode}]') && !document.querySelector('[data-animation-setup]').hidden`
+      )
+      assert.equal(
+        await evaluate(`return document.querySelectorAll('[data-active-mode]').length`),
+        1
+      )
+      assert(
+        await evaluate(
+          `const tools=[...document.querySelectorAll('[data-agent-preferences] code')];return tools.length>0&&tools.every(n=>n.textContent.startsWith('${prefix}'))`
+        )
+      )
+    }
+    await click('[data-path=alpine]')
+    await click('[data-alpine-download]')
+    await until(`document.querySelectorAll('[data-alpine] img').length===2`)
+    await until(
+      `document.querySelector('[data-alpine=tower]').textContent.includes('Every Sunrise')`
+    )
+    await click('[data-alpine=tower] [aria-pressed]')
+    await assertActive('alpine', 'alpine_')
+    await click('[data-path=blocks]')
+    await click('[data-block-download]')
+    await until(`document.querySelectorAll('[data-block] img').length===2`)
+    await until(`document.querySelector('[data-block=skit]').textContent.includes('The Flush')`)
+    await click('[data-block=skit] [aria-pressed]')
+    await assertActive('blocks', 'block_story_')
+    await click('[data-path=workshop]')
+    await click('[data-animation-download]')
+    await until(`document.querySelectorAll('[data-animation-pack] canvas').length===8`)
+    await click('[data-animation-pack=orbit] button')
+    await until(`!!document.querySelector('[aria-label="Stop Orbit"]')`)
+    await until(
+      `document.querySelector('[data-animation-pack=signal]').textContent.includes('Indigo bars')`
+    )
+    assert(
+      await evaluate(
+        `return document.querySelector('[data-current-style]').textContent.includes('Block Stories')`
+      )
+    )
+    await click('[data-animation-pack=orbit] [data-use-style]')
+    await assertActive('workshop', 'animation_')
+    await click('[data-path=shorts]')
+    await click('[data-animation-download]')
+    await until(`document.querySelectorAll('[data-short]').length===8`)
+    await until(
+      `document.querySelector('[data-short=cut-the-rope]').textContent.includes('Cut the Rope')`
+    )
+    await click('[data-short=cut-the-rope] [aria-pressed]')
+    await assertActive('shorts', 'shorts_')
+    await click('[data-advanced] summary')
+    await input('[data-export=width]', '999')
+    await until(
+      `document.querySelector('[data-export-settings] [type=submit]').disabled && !!document.querySelector('[data-export-settings] [role=alert]')`
+    )
+    await input('[data-export=width]', '1280')
+    await input('[data-export=height]', '720')
+    await input('[data-export=fps]', '24')
+    await click('[data-export-swap]')
+    await click('[data-export-settings] [type=submit]')
+    await until(
+      `document.querySelector('[data-export=width]').value==='720'&&document.querySelector('[data-export-settings] [type=submit]').disabled`
+    )
+    await click('[data-export-reset]')
+    await until(`document.querySelector('[data-export=width]').value==='1920'`)
+    await click('[data-animation-import]')
+    await click('[data-advanced] summary')
+    await click('[data-path=workshop]')
+    await until(`document.querySelectorAll('[data-animation-pack]').length===20`)
+    assert.equal(
+      await evaluate(
+        `return document.querySelectorAll('[data-animation-pack=workshop-style-00000000-0000-4000-8000-000000000002]').length`
+      ),
+      0
+    )
+    await click('[data-saved]')
+    await until(`document.querySelectorAll('[data-animation-pack]').length===1`)
+    await click('[data-saved]')
+    await input('[data-style-gallery] input', 'Golden Art Deco')
+    await click('[data-animation-pack=lemo-art-deco] summary')
+    await until(
+      `document.querySelector('[data-animation-pack=lemo-art-deco]').innerText.includes('Gold lines')`
+    )
+    await click('[data-animation-pack=lemo-art-deco] details details summary')
+    await until(
+      `document.querySelector('[data-animation-pack=lemo-art-deco] pre')?.textContent.includes('Test guide for lemo-art-deco')`
+    )
+    await input('[data-style-gallery] input', 'Workshop test')
+    await until(`document.querySelector('[data-animation-pack^=workshop-] img')?.naturalWidth===1`)
+    await click('[data-animation-pack^=workshop-] [data-use-style]')
+    await assertActive('workshop', 'animation_')
+    await click('[data-animation-tools] header [role=switch]')
+    await until(
+      `!document.querySelector('[data-active-mode]') && !document.querySelector('[data-agent-preferences] code')`
+    )
+    await click('[data-animation-tools] header [role=switch]')
+    await assertActive('workshop', 'animation_')
+    await click('[data-path=alpine]')
+    await click('[data-back]')
+    await assertActive('workshop', 'animation_')
+    await click('[data-path=blocks]')
+    await click('#settings-activity')
+    await click('#settings-animation')
+    await assertActive('workshop', 'animation_')
+    await screenshot('animation-setup')
     await input('#settings-search', 'replay onboarding')
     await until(`document.querySelectorAll('#settings-search-results button').length === 1`)
     await click('#settings-search-results button')
@@ -360,7 +484,12 @@ app.whenReady().then(async () => {
   } finally {
     win?.destroy()
     await server?.close()
-    fs.rmSync(temp, { recursive: true, force: true })
+    // Chromium may still hold the cache index on Windows as the window closes.
+    try {
+      fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 })
+    } catch (error) {
+      if (error.code !== 'EPERM' && error.code !== 'EBUSY') throw error
+    }
     app.exit(failed ? 1 : 0)
   }
 })
