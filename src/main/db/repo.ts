@@ -944,8 +944,7 @@ export function setChatWorktree(
     .run(...values, Date.now(), chatId)
 }
 
-export function createChat(input: CreateChatInput = {}): Chat {
-  const id = randomUUID()
+export function createChat(input: CreateChatInput = {}, id: string = randomUUID()): Chat {
   const now = Date.now()
   // Parked, not acted on: the worktree is created on the first turn so an
   // abandoned session never leaves a directory behind.

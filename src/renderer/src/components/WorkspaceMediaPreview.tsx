@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { WorkspaceInspectorApi } from '@shared/workspace-inspector'
-import { api } from '../lib/api'
+import { sessionWorkspace } from '../lib/sessionWorkspace'
 import type { WorkspaceSelection } from './WorkspaceInspector'
 import { FileIcon } from './FileIcon'
 
@@ -33,7 +33,7 @@ export function WorkspaceMediaPreview({
     setResult(null)
     setFailed(false)
     setDimensions('')
-    void api.workspace
+    void sessionWorkspace(sessionId)
       .preview(sessionId, selection.rootId, selection.path)
       .then((value) => {
         if (!cancelled) setResult(value)

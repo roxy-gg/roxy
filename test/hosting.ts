@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID, X509Certificate } from 'node:crypto'
 import { createServer } from 'node:https'
-import { mkdtempSync, readFileSync, realpathSync, promises as fs } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, promises as fs } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { registerIpc } from '../src/main/ipc'
 import { voiceState } from '../src/main/services/voice'
@@ -12,14 +13,23 @@ import { setNarreteWindow } from '../src/main/services/narrete'
 import { CHANNELS } from '../src/shared/ipc'
 import { closeDb, getDb } from '../src/main/db/database'
 import * as repo from '../src/main/db/repo'
-import { handleHostedRequest as call } from '../src/main/hosting/runtime'
+import { handleHostedRequest as call, initHostedStorage } from '../src/main/hosting/runtime'
 import { allowed, snapshot } from '../src/main/hosting/files'
+import {
+  cleanOrigin,
+  sourceBase,
+  exportCommits,
+  preparePublication
+} from '../src/main/hosting/repository'
 import { post } from '../src/main/hosting/transport'
 import { openApproval } from '../src/main/hosting/signin'
 import { subscriptions } from '../src/main/hosting/client'
 import { matchesAccount, replySchema, subscription } from '../src/shared/hosting'
 import { startAutomation, stopAutomation } from '../src/main/services/automation'
 import { claimTurn } from '../src/main/services/turn-state'
+import { displayParts } from '../src/main/hosting/transcript'
+import { startToolRun } from '../src/main/services/tool-runs'
+import { defaultWorktreeRoot } from '../src/main/services/git'
 
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'roxy-host-test-')))
 app.setPath('userData', temp)
@@ -92,6 +102,7 @@ async function testSubscriptions(session: string): Promise<void> {
   const auth = { op: 'authorize', profile }
   const oldDefault = repo.getSettings().activeProviderId
   const loginUrl = 'https://github.com/login/device'
+  let available = ['first', 'chosen']
   globalThis.fetch = async (url) => {
     const path = new URL(String(url)).pathname
     if (path === '/login/device/code')
@@ -110,7 +121,7 @@ async function testSubscriptions(session: string): Promise<void> {
       })
     if (path === '/models')
       return Response.json({
-        data: ['first', 'chosen'].map((id) => ({
+        data: available.map((id) => ({
           id,
           name: id,
           model_picker_enabled: true,
@@ -135,11 +146,42 @@ async function testSubscriptions(session: string): Promise<void> {
     const linked = (await call({ op: 'list' })).accounts!.find((a) => a.seedId === profile.seedId)!
     assert.equal(linked.model, 'chosen')
     assert.ok(matchesAccount({ ...profile, identity: '123:renamed' }, linked))
+    const reused = await call({ op: 'authorize', profile: { ...profile, identity: '123:renamed' } })
+    assert.equal(reused.attempt?.accountId, linked.id)
+    assert.equal(reused.attempt?.status, 'connected')
+    assert.equal('url' in reused, false)
     assert.equal(matchesAccount({ ...profile, identity: '124:demo' }, linked), false)
     assert.equal(repo.getSettings().activeProviderId, oldDefault)
     await call({ op: 'useProvider', id: linked.id, session })
     assert.equal(repo.getChat(session)?.providerId, linked.id)
     assert.equal(repo.getChat(session)?.model, 'chosen')
+    const catalog = replySchema.parse(await call({ op: 'models', id: linked.id })).catalog!
+    assert.deepEqual(
+      catalog.models.map((m) => m.id),
+      available
+    )
+    available = [...available, 'after-wake']
+    assert.deepEqual(
+      (await call({ op: 'models', id: linked.id, refresh: true })).catalog?.models.map((m) => m.id),
+      available
+    )
+    await assert.rejects(call({ op: 'models', id: randomUUID() }), /provider/)
+    const patch = { op: 'setConfig', session, patch: { providerId: linked.id, model: 'first' } }
+    assert.equal((await call(patch)).config?.model, 'first')
+    await assert.rejects(
+      call({ ...patch, patch: { providerId: linked.id, model: 'not-in-account' } }),
+      /provider/
+    )
+    await assert.rejects(call({ ...patch, patch: { providerId: linked.id } }))
+    const tuned = await call({
+      ...patch,
+      patch: { agentId: 'plan', contextLimit: 64000, reasoningEffort: 'low' }
+    })
+    assert.equal(tuned.config?.agentId, 'plan')
+    assert.equal(tuned.config?.contextLimit, 64000)
+    const unlock = claimTurn(session, new AbortController())!
+    await assert.rejects(call({ ...patch, patch: { agentId: 'build' } }), /busy/)
+    unlock()
     assert.equal(repo.getSettings().activeProviderId, oldDefault)
     assert.equal(JSON.stringify(linked).includes('fake-'), false)
     await assert.rejects(call({ op: 'useProvider', session, id: randomUUID() }))
@@ -157,6 +199,23 @@ async function testSubscriptions(session: string): Promise<void> {
       repo.recordRecentModel(p.id, `choice${n}`)
     }
     const local = subscriptions()
+    const profiles = subscriptions('fixture-host')
+    assert.equal(profiles.length, 4)
+    assert.ok(profiles.every((p) => p.id.length === 64))
+    assert.ok(
+      !/dummy-key|proxyAuthFile|baseURL|proxyPrefix|fake-oauth|fixture.invalid|apiKey/.test(
+        JSON.stringify(profiles)
+      )
+    )
+    const again = await call({ op: 'setup', profiles, servers: [], skills: [] })
+    assert.equal(again.skipped, 3)
+    assert.equal(again.added, 1)
+    assert.equal((await call({ op: 'list' })).accounts?.length, 4)
+    for (const profile of local) {
+      const reuse = await call({ op: 'authorize', profile })
+      assert.equal(reuse.attempt?.accountId, profile.id)
+      assert.equal('url' in reuse, false)
+    }
     assert.equal(local.length, 3)
     assert.equal(local.filter((p) => p.seedId === 'codex-subscription').length, 2)
     assert.ok(!/dummy-key|proxyAuthFile|baseURL|proxyPrefix|fake-oauth/.test(JSON.stringify(local)))
@@ -207,24 +266,107 @@ async function desktop(session: string): Promise<void> {
     paired = true
     return host
   })
-  let imported = false
+  let imports = 0
+  let refreshed = false
+  let copilotLoads = 0
+  let connectionLost = false
+  const selected: string[] = []
+  const copilot = repo.listConnectedProviders().find((p) => p.seedId === 'github-copilot')!
+  let authorizationRequests = 0
   const sends: string[] = []
   let running = false
   let stopped = false
   ipcMain.handle(CHANNELS.hostingCall, async (_, id, action) => {
     assert.equal(id, 'demo')
-    if (action.op === 'setup') {
-      assert.deepEqual(action.choices, { skills: true, mcp: true, preferences: true })
-      imported = true
-      return {}
+    if (action.op === 'authorize') {
+      authorizationRequests++
+      throw Error('Unexpected authorization')
     }
-    if (action.op === 'list' && !imported) return { configured: false, sessions: [], accounts: [] }
+    if (action.op === 'publishPR') {
+      assert.equal(action.session, session)
+      return { published: 'https://github.com/example/demo/pull/42' }
+    }
+    if (action.op === 'setup') {
+      assert.deepEqual(action.choices, {
+        skills: true,
+        mcp: true,
+        preferences: true,
+        profiles: true
+      })
+      imports++
+      return { added: imports === 1 ? 3 : 0, skipped: imports === 1 ? 0 : 3, unlinked: 3 }
+    }
+    if (action.op === 'list' && imports < 2)
+      return { configured: true, sessions: [], accounts: [], profiles: [] }
     if (action.op === 'upload') return { uploadIssue: { reason: 'duplicate', path: 'example' } }
+    if (action.op === 'setConfig' && action.patch.providerId) {
+      assert.equal(action.patch.providerId, copilot.id)
+      assert.equal(action.patch.model, 'after-wake')
+      selected.push(action.patch.model)
+      return { config: { ...repo.setChatConfig(session, action.patch) } }
+    }
+    if (action.op === 'models') {
+      if (action.id === copilot.id) {
+        copilotLoads++
+        if (copilotLoads === 3) {
+          connectionLost = true
+          throw Error('Simulated network outage')
+        }
+        if (action.refresh) refreshed = true
+        return {
+          catalog: {
+            models: (refreshed
+              ? ['first', 'chosen', 'after-wake']
+              : copilotLoads > 1
+                ? ['first', 'chosen']
+                : ['first']
+            ).map((id) => ({ id, name: id, toolCall: true, reasoning: true }))
+          }
+        }
+      }
+      return {
+        catalog: {
+          models: [
+            {
+              id: 'fixture',
+              name: 'Fixture',
+              toolCall: true,
+              reasoning: true,
+              contextLimit: 128000
+            }
+          ]
+        }
+      }
+    }
+    if (action.op === 'create') {
+      assert.ok(action.clientId && action.title)
+      await new Promise((r) => setTimeout(r, 650))
+    }
     if (action.op === 'read') {
+      if (connectionLost) {
+        connectionLost = false
+        throw Error('Simulated offline session')
+      }
       const state = await call(action)
       if (action.session !== session)
         return { ...state, accounts: [], providerId: null, model: null }
-      return { ...state, busy: running, paused: stopped }
+      return {
+        ...state,
+        busy: running,
+        paused: stopped,
+        liveParts: running
+          ? [
+              {
+                type: 'tool',
+                tool: 'read',
+                title: 'live-fixture.ts',
+                state: 'running',
+                callId: 'live-fixture'
+              }
+            ]
+          : undefined,
+        activityAge: running ? 4300 : undefined
+      }
     }
     if (action.op === 'send') {
       assert.equal(action.session, session)
@@ -273,13 +415,15 @@ async function desktop(session: string): Promise<void> {
      await wait(()=>document.querySelector('#settings-hosting-panel [role=alert]')?.textContent.includes(expected))
    }
    form.elements.namedItem('name').value='Germany'
+   if(!form.elements.namedItem('sync').checked)throw Error('One-step setup not selected')
    form.requestSubmit()
    const box=await wait(()=>document.querySelector('input[name=skills]'))
-   await wait(()=>document.querySelectorAll('input[name=subscription]:checked').length===3)
+   await wait(()=>document.querySelectorAll('[data-host-link]').length===3)
    if(box.form.querySelector('input[name=key],input[name=model]'))throw Error('Unexpected manual fields')
-   for(const input of box.form.querySelectorAll('input[name=subscription]:checked')) input.click()
+   if(box.form.querySelector('input[name=subscription]')) throw Error('Setup must not trigger sign-in')
+   await wait(()=>document.querySelector('#settings-hosting-panel [role=status]')?.textContent.includes('Added 3'))
    box.form.requestSubmit()
-   await wait(()=>document.querySelector('#settings-hosting-panel [role=status]'))
+   await wait(()=>document.querySelector('#settings-hosting-panel [role=status]')?.textContent.includes('Kept 3'))
    location.hash='/'
    const badge=await wait(()=>document.querySelector('span[title="localhost:7443"]'))
    const picker=await wait(()=>Array.from(document.querySelectorAll('button[aria-expanded]')).find(el=>el.textContent.includes('New project')))
@@ -292,6 +436,14 @@ async function desktop(session: string): Promise<void> {
    const chat=await wait(()=>Array.from(group.querySelectorAll('button')).find(el=>el.textContent.includes(${JSON.stringify(repo.getChat(session)?.title)})))
    chat.click()
    await wait(()=>document.querySelector('main [data-canvas-surface]'))
+   const inspector=await wait(()=>document.querySelector('main [data-workspace-toggle]'))
+   const publish=await wait(()=>document.querySelector('main button[title*="Publish committed changes"]:not(:disabled)'))
+   publish.click()
+   await wait(()=>Array.from(document.querySelectorAll('main [role=status] button')).some(el=>el.textContent.trim()==='View pull request'))
+   inspector.click()
+   await wait(()=>document.querySelector('#workspace-inspector')?.textContent.includes('example.txt'))
+   inspector.click()
+   await wait(()=>!document.querySelector('#workspace-inspector'))
    const field=()=>document.querySelector('main .composer-panel textarea')
    const enter=value=>{
      const el=field()
@@ -300,16 +452,51 @@ async function desktop(session: string): Promise<void> {
      el.dispatchEvent(new Event('input',{bubbles:true}))
    }
    const press=key=>field().dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))
+   const drawn=new Set()
+   const paint=CanvasRenderingContext2D.prototype.fillText
+   CanvasRenderingContext2D.prototype.fillText=function(text,...args){drawn.add(text);return paint.call(this,text,...args)}
    if(!field() || !document.querySelector('main input[type=file]')||document.querySelector('main select'))throw Error('Hosted composer controls')
    const dt=new DataTransfer()
    dt.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'fixture.png',{type:'image/png'}))
    field().dispatchEvent(new ClipboardEvent('paste',{bubbles:true,clipboardData:dt}))
    await wait(()=>document.querySelector('main .composer-panel img[alt="fixture.png"]'))
-   document.querySelector('main .composer-panel [aria-haspopup=listbox]').click()
-   await wait(()=>document.querySelectorAll('main .composer-panel [role=option]').length>=2)
-   document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
+   const panel=()=>document.querySelector('main .composer-panel')
+   await wait(()=>panel().querySelector('[title="Thinking effort"]') && panel().querySelector('[title="Context window"]'))
+   panel().querySelector('[title="Agent mode"]').click()
+   const plan=await wait(()=>Array.from(panel().querySelectorAll('button')).find(el=>el.textContent.trim()==='Plan'))
+   plan.click()
+   await wait(()=>panel().querySelector('[title="Agent mode"]').textContent==='Plan')
+   panel().querySelector('[aria-haspopup=dialog]').click()
+   await wait(()=>document.querySelector('[data-model-picker-menu]')?.textContent.includes('Fixture'))
+   const menu=()=>document.querySelector('[data-model-picker-menu]')
+   const tabs=menu().querySelectorAll('[data-provider-carousel] button')
+   if(tabs.length!==4)throw Error('Missing server accounts')
+   const github=Array.from(tabs).find(el=>el.title==='Work')
+   github.click()
+   await wait(()=>menu().querySelector('[title="first"]'))
+   if(menu().querySelector('[title="chosen"]'))throw Error('Expected the first catalog to have one model')
+   const now=Date.now
+   try{
+     Date.now=()=>now()+90000
+     window.dispatchEvent(new Event('focus'))
+     await wait(()=>menu()?.querySelector('[title="chosen"]'))
+   }finally{Date.now=now}
+   await wait(()=>menu().querySelector('[title="first"]')&&menu().querySelector('[title="chosen"]'))
+   if(menu().querySelector('[title="Fixture"]'))throw Error('Wrong catalog')
+   menu().querySelector('button[title="Refresh models for this account"]').click()
+   await wait(()=>menu()?.querySelector('[role=status]'))
+   if(menu().querySelector('[title="first"], [title="Fixture"]')) throw Error('Model refresh leaked stale or unrelated results')
+   await wait(()=>document.querySelector('main')?.innerText.includes('Offline'))
+   await wait(()=>!document.querySelector('main')?.innerText.includes('Offline'))
+   await wait(()=>!panel().querySelector('[aria-haspopup=dialog]')?.disabled)
+   panel().querySelector('[aria-haspopup=dialog]').click()
+   const githubAgain=await wait(()=>menu()?.querySelector('[data-provider-carousel] [title="Work"]'))
+   githubAgain.click()
+   const nextModel=await wait(()=>menu()?.querySelector('[title="after-wake"]'))
+   nextModel.click()
+   await wait(()=>panel().querySelector('[aria-haspopup=dialog]')?.textContent.includes('after-wake'))
    enter('@roxy hosted draft')
-   const other=Array.from(group.querySelectorAll('button')).find(el=>el!==chat&&el.classList.contains('pl-6'))
+   const other=Array.from(group.querySelectorAll('[data-hosted-session]')).find(el=>el!==chat)
    other.click()
    await wait(()=>document.querySelector('main .composer-panel')?.textContent.includes('Connect a provider'))
    if(field().value)throw Error('Draft crossed hosted sessions')
@@ -317,17 +504,31 @@ async function desktop(session: string): Promise<void> {
    press('Enter')
    if(!document.querySelector('main .composer-panel button[aria-label=Send]').disabled)throw Error('Missing provider allowed a send')
    chat.click()
-   await wait(()=>field()?.value==='@roxy hosted draft' && document.querySelector('main .composer-panel [aria-haspopup=listbox]'))
+   await wait(()=>field()?.value==='@roxy hosted draft' && document.querySelector('main .composer-panel [aria-haspopup=dialog]'))
    press('Enter')
    await wait(()=>document.querySelector('main [role=alert]'))
    if(field().value!=='@roxy hosted draft')throw Error('Lost failed draft')
    press('Enter')
    await wait(()=>!field().value && document.querySelector('main .composer-panel button[title="Stop (Esc)"]'))
+   await wait(()=>drawn.has('live-fixture.ts'))
+   CanvasRenderingContext2D.prototype.fillText=paint
    enter('next draft')
    press('Escape')
    await wait(()=>document.querySelector('main')?.innerText.includes('Stopped.'))
    if(field().value!=='next draft')throw Error('Stop cleared draft')
-   const rows=()=>group.querySelectorAll('button.pl-6')
+   const rows=()=>group.querySelectorAll('[data-hosted-session]')
+   const drag=async(source,target)=>{
+    const dt=new DataTransfer()
+    const emit=(el,name)=>el.dispatchEvent(new DragEvent(name,{bubbles:true,cancelable:true,dataTransfer:dt,clientY:target.getBoundingClientRect().top+1}))
+    emit(source,'dragstart');await new Promise(r=>setTimeout(r,50));emit(target,'dragover');await new Promise(r=>setTimeout(r,50));emit(target,'drop');emit(source,'dragend')
+   }
+   const [firstRow,secondRow]=rows()
+   await drag(secondRow.closest('li'),firstRow.closest('li'))
+   await wait(()=>rows()[0]===secondRow)
+   const localFolder=Array.from(document.querySelectorAll('[draggable=true]')).find(el=>el.querySelector('span[title]')?.title.endsWith('example')&&!el.contains(badge))
+   if(!localFolder)throw Error('Missing local project')
+   await drag(badge.closest('[draggable=true]'),localFolder.parentElement)
+   await wait(()=>JSON.parse(localStorage.getItem('roxy.sidebar.mixed-order.v1')).projects[0]==='hosted:demo:example')
    window.confirm=()=>false
    group.querySelector('button[title="Delete session"]').click()
    if(rows().length!==2)throw Error('Removed without confirmation')
@@ -338,7 +539,9 @@ async function desktop(session: string): Promise<void> {
    rename.click()
    const edit=await wait(()=>group.querySelector('input[aria-label=Rename]'))
    edit.focus()
-   edit.value='New title'
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(edit,'New title')
+   edit.dispatchEvent(new Event('input',{bubbles:true}))
+   await new Promise(r=>setTimeout(r,40))
    edit.dispatchEvent(new FocusEvent('focusout',{bubbles:true}))
    await wait(()=>group.textContent.includes('New title'))
    group.querySelector('button[title="Delete session"]').click()
@@ -346,15 +549,30 @@ async function desktop(session: string): Promise<void> {
    const add=group.querySelector('button[title="New session in this project"]')
    add.click()
    await wait(()=>rows().length===2)
+   if(document.body.textContent.includes('Working...'))throw Error('Global working label')
+   const immediate=rows()[0]
+   if(!immediate.closest('li').querySelector('[title="Delete session"]').disabled)throw Error('Expected optimistic session')
+   const firstTitle=immediate.textContent
+   await wait(()=>!immediate.closest('li')?.querySelector('[title="Delete session"]')?.disabled)
+   if(rows()[0]!==immediate||immediate.textContent!==firstTitle)throw Error('Session remounted or changed name')
    group.querySelector('button[title="Manage example"]').click()
    const clear=await menuItem('Delete all sessions')
    clear.click()
    await wait(()=>rows().length===0)
    add.click()
    await wait(()=>rows().length===1)
+   await wait(()=>!rows()[0].closest('li').querySelector('[title="Delete session"]').disabled)
+   group.querySelector('button[title="Manage example"]').click()
+   window.confirm=()=>false
+   ;(await menuItem('Delete project')).click()
+   if(!badge.isConnected)throw Error('Canceled project removal')
    return badge.textContent
   })()`)
     assert.equal(result, 'Germany')
+    assert.equal(authorizationRequests, 0)
+    assert.equal(imports, 2)
+    assert.deepEqual(selected, ['after-wake'])
+    assert.ok(copilotLoads >= 4)
     assert.equal(sends.length, 2)
     assert.equal(sends[0], sends[1])
     assert.ok(stopped)
@@ -365,7 +583,132 @@ async function desktop(session: string): Promise<void> {
   }
 }
 
+async function testPublication(): Promise<void> {
+  const origin = 'https://github.com/example/demo.git'
+  assert.equal(cleanOrigin('git@github.com:example/demo.git'), origin)
+  assert.equal(cleanOrigin('https://user:fixture@github.com/example/demo'), origin)
+  for (const bad of [
+    'file:///tmp/fake',
+    'git@127.0.0.1:fake/repo',
+    'https://github.com/example/demo?token=fixture',
+    'https://github.com/../outside',
+    'https://github.com.evil.test/a/b'
+  ])
+    assert.equal(cleanOrigin(bad), undefined)
+  const local = join(temp, 'local-project')
+  const hosted = join(temp, 'legacy-project')
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.org', ...args],
+      { cwd, encoding: 'utf8' }
+    ).trim()
+  for (const dir of [local, hosted]) {
+    await fs.mkdir(dir)
+    git(dir, 'init', '-q', '-b', 'main')
+    await fs.writeFile(join(dir, 'brief.md'), 'base\n')
+    git(dir, 'add', '.')
+    git(dir, 'commit', '-qm', dir === local ? 'original' : 'Imported project snapshot')
+  }
+  git(local, 'remote', 'add', 'origin', 'git@github.com:example/demo.git')
+  git(local, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+  const base = await sourceBase(local)
+  assert.equal(base?.origin, origin)
+  assert.equal(base?.branch, 'main')
+  // Git's test-only insteadOf routes the HTTPS origin to this isolated repo.
+  // No credentials or live network are required to exercise fetch + import.
+  const testConfig = join(temp, 'fixture.gitconfig')
+  git(temp, 'config', '--file', testConfig, `url.${pathToFileURL(local).href}.insteadOf`, origin)
+  git(
+    temp,
+    'config',
+    '--file',
+    testConfig,
+    `url.${pathToFileURL(join(temp, 'missing')).href}.insteadOf`,
+    'https://github.com/example/private.git'
+  )
+  const previous = process.env.GIT_CONFIG_GLOBAL
+  process.env.GIT_CONFIG_GLOBAL = testConfig
+  try {
+    for (const project of ['linked', 'private', 'omitted']) {
+      const linked = project === 'linked'
+      const { ticket } = await call({ op: 'beginUpload', project })
+      const files = [
+        {
+          path: project === 'omitted' ? 'other.md' : 'brief.md',
+          data: Buffer.from('local edits\n').toString('base64'),
+          executable: false
+        }
+      ]
+      await call({ op: 'uploadBatch', ticket, files })
+      const { session } = await call({
+        op: 'finishUpload',
+        ticket,
+        base: {
+          ...base,
+          branch: 'feature/brief',
+          origin: project !== 'private' ? origin : 'https://github.com/example/private.git'
+        }
+      })
+      const dir = join(temp, 'projects', project)
+      const info = await call({ op: 'gitInfo', session })
+      assert.equal(info.git?.branch, 'feature/brief')
+      assert.equal(info.git?.hasOrigin, linked)
+      if (linked) {
+        assert.equal(git(dir, 'rev-parse', 'HEAD^'), base?.head)
+        assert.equal(git(dir, 'config', '--local', 'remote.origin.url'), origin)
+      }
+      assert.equal(git(dir, 'show', 'HEAD:' + files[0].path), 'local edits')
+      assert.equal(git(dir, 'status', '--porcelain'), '')
+      await assert.rejects(call({ op: 'exportCommits', session }), /noCommits/)
+      await fs.writeFile(join(dir, 'added.txt'), 'hosted work')
+      git(dir, 'add', 'added.txt')
+      git(dir, 'commit', '-qm', 'hosted change')
+      const exported = await call({ op: 'exportCommits', session })
+      assert.ok(exported.commitExport)
+      if (linked) {
+        const prepared = await preparePublication(local, exported.commitExport)
+        assert.equal(git(local, 'show', prepared.tree + ':added.txt'), 'hosted work')
+        assert.equal(git(local, 'show', prepared.tree + ':brief.md'), 'base')
+      }
+      await call({ op: 'deleteSessions', project, ids: [session] })
+      repo.pruneProjectIfEmpty(dir)
+      await fs.rename(dir, join(temp, project))
+    }
+  } finally {
+    if (previous === undefined) delete process.env.GIT_CONFIG_GLOBAL
+    else process.env.GIT_CONFIG_GLOBAL = previous
+  }
+  await assert.rejects(exportCommits(hosted), /noCommits/)
+  await fs.writeFile(join(hosted, 'brief.md'), 'revised\n')
+  git(hosted, 'commit', '-qam', 'revise')
+  await fs.writeFile(join(local, 'brief.md'), 'local work\n')
+  git(local, 'add', 'brief.md')
+  const index = git(local, 'write-tree')
+  const changes = await exportCommits(hosted)
+  const result = await preparePublication(local, changes)
+  assert.equal(result.slug, 'example/demo')
+  assert.equal(git(local, 'show', result.tree + ':brief.md'), 'revised')
+  assert.equal(git(local, 'write-tree'), index)
+  assert.equal(git(local, 'branch', '--show-current'), 'main')
+  assert.equal(await fs.readFile(join(local, 'brief.md'), 'utf8'), 'local work\n')
+  git(local, 'remote', 'set-url', '--push', 'origin', 'git@github.com:example/unrelated.git')
+  await assert.rejects(preparePublication(local, changes), /gitMismatch/)
+  git(local, 'remote', 'set-url', '--push', 'origin', origin)
+  git(local, 'commit', '-qm', 'conflicting local content')
+  git(local, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+  await assert.rejects(preparePublication(local, changes), /gitConflict/)
+  await assert.rejects(
+    preparePublication(local, {
+      ...changes,
+      base: { ...base, origin: 'https://github.com/example/other.git' }
+    }),
+    /gitMismatch/
+  )
+}
+
 async function testUploads(): Promise<void> {
+  await testPublication()
   const source = join(temp, 'many repos')
   const repoDir = join(source, 'app')
   const sub = join(repoDir, 'web')
@@ -450,6 +793,15 @@ async function testDelete(): Promise<void> {
   await assert.rejects(call({ ...send, images: [{ ...image, mediaType: 'image/gif' }] }), /images/)
   await call(send)
   const queued = repo.listQueue(second)[0]
+  const next = repo.enqueue(second, 'next')
+  await call({ op: 'moveQueued', session: second, id: next.id, direction: 'up' })
+  assert.equal(repo.listQueue(second)[0].id, next.id)
+  await call({ op: 'editQueued', session: second, id: next.id, text: 'updated' })
+  assert.equal(
+    replySchema.parse(await call({ op: 'read', session: second })).queued![0].content,
+    'updated'
+  )
+  await call({ op: 'removeQueued', session: second, id: next.id })
   assert.equal(queued.images?.[0]?.dataUrl, image.dataUrl)
   await assert.rejects(call(batch), /busy/)
   assert.ok(repo.getChat(first) && repo.getChat(second) && repo.getChat(child.id))
@@ -464,6 +816,56 @@ async function testDelete(): Promise<void> {
   assert.deepEqual((await call({ op: 'read', session: first })).messages?.[0].attachments, [
     'test.png'
   ])
+  const tool = {
+    type: 'tool' as const,
+    tool: 'read',
+    state: 'done' as const,
+    title: 'test.md',
+    input: { privateField: 'not-a-display-field' },
+    output: 'contents'
+  }
+  repo.addMessage({
+    chatId: first,
+    role: 'assistant',
+    content: 'reply',
+    parts: [
+      { type: 'text', text: 'reply' },
+      tool,
+      { type: 'tool', state: 'done', tool: 'task', children: [tool] }
+    ]
+  })
+  const rich = replySchema.parse(await call({ op: 'read', session: first }))
+  const fork = (await call({ op: 'fork', session: first, title: 'Copy' })).session!
+  assert.equal(repo.listMessages(fork).length, 2)
+  await call({ op: 'deleteSessions', project, ids: [fork] })
+  assert.equal(rich.messages![0].parts![0].type, 'image')
+  assert.deepEqual(
+    rich.messages![1].parts!.map((p) => p.type),
+    ['text', 'tool', 'tool']
+  )
+  assert.ok(!JSON.stringify(rich).includes('not-a-display-field'))
+  assert.equal(
+    (await call({ op: 'read', session: first, historyKey: rich.historyKey })).messages,
+    undefined
+  )
+  const running = { ...tool, state: 'running', callId: 'call', cancellable: true }
+  assert.equal(displayParts([running], true)[0].state, 'running')
+  assert.equal(displayParts([running], false)[0].state, 'error')
+  assert.equal(displayParts([{ type: 'image', dataUrl: 'file:///not-an-image' }], true).length, 0)
+  let canceled = false
+  const run = startToolRun({
+    callId: 'call',
+    sessionId: first,
+    tool: 'read',
+    cancel: () => {
+      canceled = true
+    }
+  })
+  await call({ op: 'cancelTool', session: second, callId: 'call' })
+  assert.equal(canceled, false)
+  await call({ op: 'cancelTool', session: first, callId: 'call' })
+  assert.equal(canceled, true)
+  run.end()
   const checkout = join(temp, 'worktree')
   await fs.mkdir(checkout)
   await fs.writeFile(join(checkout, 'uncommitted'), 'keep')
@@ -474,7 +876,69 @@ async function testDelete(): Promise<void> {
   assert.equal(repo.getChat(child.id), undefined)
   assert.ok(repo.getChat(unrelated.id))
   assert.equal(await fs.readFile(join(checkout, 'uncommitted'), 'utf8'), 'keep')
-  assert.ok((await call({ op: 'create', project })).session)
+  const create = { op: 'create', project, clientId: randomUUID(), title: 'Instant test' }
+  assert.equal((await call(create)).session, create.clientId)
+  assert.equal((await call(create)).session, create.clientId)
+  assert.equal(repo.getChat(create.clientId)?.title, create.title)
+  const generation = (await call({ op: 'list' })).generations![project]
+  const del = { op: 'deleteProject', project, ids: [create.clientId], generation, confirm: true }
+  await assert.rejects(call({ ...del, ids: [] }), /stale/)
+  await assert.rejects(call({ ...del, confirm: false }))
+  const unlock = claimTurn(create.clientId, new AbortController())!
+  await assert.rejects(call(del), /busy/)
+  unlock()
+  const path = join(temp, 'projects', project)
+  const tree = join(defaultWorktreeRoot(), project, 'dev')
+  execFileSync('git', ['worktree', 'add', '-b', 'dev', tree], { cwd: path })
+  await fs.writeFile(join(tree, 'draft.txt'), 'draft')
+  await fs.writeFile(join(path, 'keep.txt'), 'local')
+  const session = create.clientId
+  const rootId = replySchema.parse(await call({ op: 'inspect', session })).inspection!.roots[0].id
+  const file = { session, rootId, path: 'keep.txt' }
+  const read = replySchema.parse(await call({ ...file, op: 'readFile', comparison: false })).file!
+  assert.ok(read.ok && read.after === 'local')
+  const write = { ...file, op: 'saveFile', content: 'changed', revision: read.revision }
+  assert.ok((await call(write)).saved?.ok)
+  assert.deepEqual((await call({ ...write, content: 'overwrite' })).saved, {
+    ok: false,
+    reason: 'changed'
+  })
+  assert.deepEqual(
+    (await call({ ...file, op: 'readFile', comparison: false, path: '../other' })).file,
+    { ok: false, reason: 'unsafe' }
+  )
+  assert.equal((await call({ ...file, op: 'readFile', comparison: true })).file?.after, 'changed')
+  await fs.writeFile(join(path, 'preview.png'), Buffer.from(image.dataUrl.split(',')[1], 'base64'))
+  assert.equal(
+    (await call({ ...file, op: 'previewFile', path: 'preview.png' })).preview?.bytes,
+    image.dataUrl.split(',')[1]
+  )
+  getDb().exec(
+    `CREATE TEMP TRIGGER block_delete BEFORE DELETE ON chats BEGIN SELECT RAISE(ABORT, 'fixture rollback'); END`
+  )
+  await assert.rejects(call(del), /fixture rollback/)
+  getDb().exec('DROP TRIGGER block_delete')
+  assert.ok(repo.getChat(create.clientId))
+  assert.equal(await fs.readFile(join(path, 'keep.txt'), 'utf8'), 'changed')
+  assert.equal(await fs.readFile(join(tree, 'draft.txt'), 'utf8'), 'draft')
+  await call(del)
+  assert.ok(!(await call({ op: 'list' })).projects?.includes(project))
+  assert.ok(!repo.getChat(create.clientId))
+  const recovery = join(temp, '.roxy-trash')
+  const removed = (await fs.readdir(recovery)).find((name) =>
+    existsSync(join(recovery, name, 'project'))
+  )!
+  assert.equal(await fs.readFile(join(recovery, removed, 'project', 'keep.txt'), 'utf8'), 'changed')
+  assert.equal(
+    await fs.readFile(join(recovery, removed, 'worktrees', 'dev', 'draft.txt'), 'utf8'),
+    'draft'
+  )
+  const another = await call({ op: 'beginUpload', project })
+  const replacement = await call({ op: 'finishUpload', ticket: another.ticket })
+  await assert.rejects(call({ ...del, ids: [replacement.session] }), /stale/)
+  await call({ op: 'deleteSessions', project, ids: [replacement.session] })
+  await call({ ...del, ids: [], generation: (await call({ op: 'list' })).generations![project] })
+  assert.ok(repo.getChat(unrelated.id))
   assert.equal(await fs.readFile(join(temp, 'projects', 'example', 'example.txt'), 'utf8'), 'test')
 }
 
@@ -501,7 +965,7 @@ async function main(): Promise<void> {
     'a/token.pem'
   ])
     assert.equal(allowed(path), false)
-  getDb().exec('CREATE TABLE hosting_state(id TEXT PRIMARY KEY)')
+  initHostedStorage()
   assert.equal((await call({ op: 'list' })).configured, false)
   await testUploads()
   const setup = {
@@ -512,6 +976,33 @@ async function main(): Promise<void> {
   assert.equal((await call(setup)).skipped, 0)
   assert.equal((await call(setup)).skipped, 2)
   assert.equal(repo.listMcpServers()[0].enabled, false)
+  const extra = {
+    op: 'setup',
+    skills: [],
+    servers: [{ id: 'example', url: 'https://second.example.com/mcp' }],
+    profiles: [1, 2].map((n) => ({
+      id: String(n).repeat(64),
+      name: `Codex ${n}`,
+      seedId: 'codex-subscription',
+      identity: `test-${n}@example.org`,
+      model: `choice${n}`,
+      apiKey: 'never-store'
+    }))
+  }
+  assert.equal((await call(extra)).added, 3)
+  assert.equal((await call(extra)).skipped, 3)
+  const merged = replySchema.parse(await call({ op: 'list' }))
+  assert.equal(merged.profiles?.length, 2)
+  assert.equal(merged.accounts?.length, 0)
+  assert.ok(!JSON.stringify(merged).includes('never-store'))
+  assert.deepEqual(
+    repo
+      .listMcpServers()
+      .map((s) => s.id)
+      .sort(),
+    ['example', 'example-2']
+  )
+  assert.ok(repo.listMcpServers().every((s) => !s.enabled))
   assert.equal((await call({ op: 'list' })).configured, true)
   const { session } = await call(project)
   assert.ok(session)

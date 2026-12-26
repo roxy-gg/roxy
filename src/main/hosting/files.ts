@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { z } from 'zod'
 import { projectName, type uploadIssue } from '../../shared/hosting'
 import { randomUUID } from 'node:crypto'
+import { gitBase, connectBase } from './repository'
 
 const git = promisify(execFile)
 const excluded =
@@ -37,7 +38,7 @@ const ticket = z.object({ ticket: z.string().uuid() })
 export const transfer = z.discriminatedUnion('op', [
   z.object({ op: z.literal('beginUpload'), project: projectName }),
   ticket.extend({ op: z.literal('uploadBatch'), files: fileSchema.array().min(1).max(2000) }),
-  ticket.extend({ op: z.literal('finishUpload') }),
+  ticket.extend({ op: z.literal('finishUpload'), base: gitBase.optional() }),
   ticket.extend({ op: z.literal('abortUpload') })
 ])
 
@@ -226,8 +227,14 @@ export async function receive(
       return
     }
     const run = (...args: string[]) => git('git', args, { cwd: dest, timeout: 60000 })
-    await run('init', '--initial-branch=main')
+    await run('init', `--initial-branch=${input.base?.branch ?? 'main'}`)
+    // Stage the reviewed snapshot first. Never check out a remote tree over it:
+    // it can contain excluded files or replace the selected local edits.
     await run('add', '--force', '--', '.')
+    if (input.base) {
+      await connectBase(dest, input.base)
+      await run('config', '--local', 'roxy.source', JSON.stringify(input.base))
+    }
     await run(
       '-c',
       'user.name=Roxy',
@@ -238,6 +245,8 @@ export async function receive(
       '-m',
       'Imported project snapshot'
     )
+    const baseline = await run('rev-parse', 'HEAD')
+    await run('config', '--local', 'roxy.importHead', baseline.stdout.trim())
     const workspacePath = join(root, batch.project)
     // Linux rename can replace an empty directory. Windows rename refuses existing targets.
     if (process.platform !== 'win32') await fs.mkdir(workspacePath, { mode: 0o700 })

@@ -77,6 +77,8 @@ export async function authorize(profile: Subscription) {
   const attempt: Attempt = { id: randomUUID(), status: 'waiting' }
   const entry: Pending = { attempt }
   const before = accounts()
+  const linked = before.find((account) => matchesAccount(profile, account))
+  if (linked) return { attempt: { ...attempt, status: 'connected' as const, accountId: linked.id } }
   let url: string
   let finish: () => Promise<string>
   if (seedId === 'github-copilot') {

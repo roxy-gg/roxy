@@ -97,7 +97,7 @@ async function listCopilotModels(connectionId: string): Promise<ModelInfo[]> {
   }
   const entry = copilotCaches.get(connectionId)!
   if (entry.pending) return entry.pending
-  if (Date.now() - entry.at < COPILOT_TTL_MS) return entry.data
+  if (entry.data.length && Date.now() - entry.at < COPILOT_TTL_MS) return entry.data
 
   entry.pending = (async () => {
     try {
@@ -417,8 +417,18 @@ export async function listModels(providerId: string): Promise<ModelInfo[]> {
 }
 
 /** Return only fixed error codes across IPC; provider exceptions may contain secrets. */
-export async function listModelCatalog(providerId: string): Promise<ModelCatalogResult> {
+export async function listModelCatalog(
+  providerId: string,
+  refresh = false
+): Promise<ModelCatalogResult> {
   try {
+    if (refresh) {
+      const seed = getProviderSeedId(providerId)
+      if (seed === 'github-copilot' && !copilotCaches.get(providerId)?.pending)
+        invalidateCopilotModels(providerId)
+      else if (seed === 'roxy') roxyCaches.delete(providerId)
+      else if (!isCliProxyProvider(seed) && seed !== 'github-copilot') cache = null
+    }
     return { models: await discoverModels(providerId) }
   } catch (error) {
     return {

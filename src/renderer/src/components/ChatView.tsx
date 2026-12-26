@@ -601,7 +601,11 @@ export function ChatView(): JSX.Element {
  * mostly wanted for pasting into a terminal. Selecting truncated text by hand
  * is fiddly, so the whole thing is one click.
  */
-function WorkspacePath({ chat }: { chat: Chat }): JSX.Element | null {
+export function WorkspacePath({
+  chat
+}: {
+  chat: Pick<Chat, 'workspacePath' | 'worktreePath' | 'repos'>
+}): JSX.Element | null {
   const { t } = useTranslation()
   const path = chat.worktreePath ?? chat.workspacePath
   const [copied, setCopied] = useState(0)

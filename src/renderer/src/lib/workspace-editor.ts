@@ -21,6 +21,7 @@ import {
 } from 'monaco-editor/languages/features/typescript/register.js'
 import type { WorkspaceInspectorApi } from '@shared/workspace-inspector'
 import { api } from './api'
+import { sessionWorkspace } from './sessionWorkspace'
 import i18n from '../i18n'
 
 self.MonacoEnvironment = {
@@ -178,7 +179,7 @@ export async function saveEditorDocument(entry: EditorDocument): Promise<void> {
   entry.error = null
   entry.changed()
   try {
-    const result = await api.workspace.write(
+    const result = await sessionWorkspace(entry.sessionId).write(
       entry.sessionId,
       entry.rootId,
       entry.path,

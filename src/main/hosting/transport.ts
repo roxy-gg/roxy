@@ -79,8 +79,14 @@ export async function post(
       )
       req
         .on('error', reject)
-        .setTimeout(zip || (body as { op?: string })?.op === 'finishUpload' ? 100000 : 20000, () =>
-          req.destroy(Error('timeout'))
+        .setTimeout(
+          zip ||
+            ['finishUpload', 'compact', 'models', 'setConfig', 'exportCommits'].includes(
+              (body as { op?: string })?.op ?? ''
+            )
+            ? 100000
+            : 20000,
+          () => req.destroy(Error('timeout'))
         )
         .end(payload)
     })
