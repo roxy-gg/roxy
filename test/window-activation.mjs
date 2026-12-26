@@ -71,7 +71,7 @@ for (const platform of ['darwin', 'win32', 'linux']) {
   }
   new Function('require', 'process', '__dirname', code)(
     (name) => dependencies[name] ?? unused,
-    { platform, env: {} },
+    { platform, env: {}, argv: ['roxy'] },
     '/roxy/main'
   )
   ready()
