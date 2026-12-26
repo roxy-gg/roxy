@@ -5,6 +5,7 @@ import {
   useState,
   type ClipboardEvent,
   type DragEvent,
+  type ReactNode,
   type KeyboardEvent
 } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -29,12 +30,22 @@ export function Composer({
   onSend,
   sending,
   onStop,
+  hosted,
   variant = 'session'
 }: {
   chatId: string
   onSend: (text: string, images?: ComposerImage[]) => void | Promise<void>
   sending?: boolean
   onStop?: () => void
+  /** Hosted sessions own their draft and account selection outside the local chat store. */
+  hosted?: {
+    value: string
+    onChange: (value: string) => void
+    placeholder: string
+    controls: ReactNode
+    disabled: boolean
+    pending: boolean
+  }
   /**
    * `'bot'` strips the controls that only mean something for a project session,
    * so a bot's window reads as a different kind of place at a glance:
@@ -50,7 +61,8 @@ export function Composer({
   variant?: 'session' | 'bot'
 }): JSX.Element {
   const { t } = useTranslation()
-  const draft = useRoxyStore((s) => s.composerDrafts[chatId])
+  const localDraft = useRoxyStore((s) => s.composerDrafts[chatId])
+  const draft = hosted ? { value: hosted.value, images: [] } : localDraft
   const value = draft?.value ?? ''
   const images = draft?.images ?? []
   const updateDraft = (
@@ -64,6 +76,10 @@ export function Composer({
     }))
   }
   const setValue = (next: string | ((current: string) => string)): void => {
+    if (hosted) {
+      hosted.onChange(typeof next === 'function' ? next(hosted.value) : next)
+      return
+    }
     voice.interrupt()
     updateDraft((current) => ({
       ...current,
@@ -113,7 +129,7 @@ export function Composer({
   // input or after whitespace) — matching how you actually type "ask @bob to…".
   const prefix = /(?:^|[\s,;:!?()[\]{}\u00bf\u00a1])@([a-z0-9_-]*)$/i.exec(value.slice(0, caret))
   const mentions =
-    focused && prefix && !mentionDismissed
+    !hosted && focused && prefix && !mentionDismissed
       ? recipients.filter((bot) => bot.username.startsWith(prefix[1].toLowerCase())).slice(0, 8)
       : []
   const selectedMention = Math.min(mentionIndex, Math.max(0, mentions.length - 1))
@@ -138,10 +154,10 @@ export function Composer({
   const focusChatId = useRoxyStore((s) => s.composerFocusChatId)
   const activeChatId = useRoxyStore((s) => s.activeChatId)
   useEffect(() => {
-    if (!focusChatId || focusChatId !== activeChatId) return
+    if (!focusChatId || focusChatId !== activeChatId || focusChatId !== chatId) return
     ref.current?.focus()
     useRoxyStore.setState({ composerFocusChatId: null })
-  }, [focusChatId, activeChatId])
+  }, [focusChatId, activeChatId, chatId])
 
   const addFiles = async (files: File[]): Promise<void> => {
     if (files.length === 0) return
@@ -154,7 +170,7 @@ export function Composer({
 
   // Project sessions only: known @bots in the draft. Mentions stay visual for
   // default Enter (Roxy); "Send to @…" is the explicit guest route.
-  const knownTargets = variant === 'session' ? mentionedBots(value, bots) : []
+  const knownTargets = !hosted && variant === 'session' ? mentionedBots(value, bots) : []
   const sendTarget =
     knownTargets.length === 1
       ? knownTargets[0]
@@ -171,6 +187,11 @@ export function Composer({
   const submit = async (toBotId?: string): Promise<void> => {
     const text = value.trim()
     if (submittingRef.current || (!text && images.length === 0)) return
+    if (hosted) {
+      // The server acknowledges admission, not completion. Keep the draft until then.
+      if (!hosted.disabled && !hosted.pending) await onSend(text)
+      return
+    }
     if (toBotId) {
       const allowed =
         knownTargets.length === 1
@@ -295,11 +316,12 @@ export function Composer({
     ? onStop
       ? t('composer.queuePlaceholderStop')
       : t('composer.queuePlaceholder')
-    : t('composer.placeholder')
+    : (hosted?.placeholder ?? t('composer.placeholder'))
   const highlighted = value
     .split(new RegExp(`(${MENTION.source})`, MENTION.flags))
     .map((chunk, i) => {
       if (
+        hosted ||
         i % 2 === 0 ||
         !isKnownMention(
           chunk,
@@ -324,11 +346,11 @@ export function Composer({
   // composer doesn't own (a subagent's run is driven by its parent), and a Stop
   // button that does nothing is worse than none. Fall through to a disabled Send.
   const showStop = !!sending && !!onStop && !value.trim() && images.length === 0
-  const canSend = !!value.trim() || images.length > 0
+  const canSend = !hosted?.disabled && !hosted?.pending && (!!value.trim() || images.length > 0)
 
   return (
     <div className="composer-gutter bg-bg px-4 pb-1.5">
-      {voice.enabled && (voice.slowPhase || voice.error || voice.fallback) && (
+      {!hosted && voice.enabled && (voice.slowPhase || voice.error || voice.fallback) && (
         <p
           role={voice.error ? 'alert' : 'status'}
           className={cn(
@@ -350,13 +372,13 @@ export function Composer({
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('Files')) {
             e.preventDefault()
-            setDragging(true)
+            if (!hosted) setDragging(true)
           }
         }}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false)
         }}
-        onDrop={onDrop}
+        onDrop={hosted ? (event) => event.preventDefault() : onDrop}
         // `sq-frame`, not `sq`: the controls row below renders popovers
         // (model, mode, effort, context, usage) that open upward, well outside
         // this box. `.sq` masks, and a mask clips descendants, so it would erase
@@ -458,8 +480,9 @@ export function Composer({
             ref={ref}
             value={value}
             rows={1}
-            aria-label={t('composer.placeholder')}
-            aria-autocomplete="list"
+            readOnly={hosted?.pending}
+            aria-label={hosted?.placeholder ?? t('composer.placeholder')}
+            aria-autocomplete={hosted ? undefined : 'list'}
             aria-controls={mentions.length ? 'bot-mentions' : undefined}
             aria-activedescendant={
               mentions.length ? `bot-mention-${mentions[selectedMention].id}` : undefined
@@ -494,7 +517,7 @@ export function Composer({
               })
             }}
             onKeyDown={onKeyDown}
-            onPaste={onPaste}
+            onPaste={hosted ? undefined : onPaste}
             onScroll={() => {
               syncMirrorScroll()
             }}
@@ -508,22 +531,28 @@ export function Composer({
               control, which against the row's px-2.5 puts each label's first
               glyph exactly on the textarea's px-4 text column. */}
           <div className="flex min-w-0 flex-wrap items-center gap-1">
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              title={t('composer.attachImages')}
-              className="press-scale flex h-6 shrink-0 items-center justify-center sq sq-md rounded-md px-1.5 text-text-muted hover:bg-white/5 hover:text-text"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-            <ModelPicker />
-            {variant === 'session' && <AgentPicker />}
-            <ThinkingPicker />
-            {variant === 'session' && <ContextPicker />}
-            <ContextMeter />
+            {hosted ? (
+              hosted.controls
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  title={t('composer.attachImages')}
+                  className="press-scale flex h-6 shrink-0 items-center justify-center sq sq-md rounded-md px-1.5 text-text-muted hover:bg-white/5 hover:text-text"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+                <ModelPicker />
+                {variant === 'session' && <AgentPicker />}
+                <ThinkingPicker />
+                {variant === 'session' && <ContextPicker />}
+                <ContextMeter />
+              </>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {narreteEnabled && (
+            {!hosted && narreteEnabled && (
               <button
                 type="button"
                 aria-label={t('narrete.start')}
@@ -581,10 +610,10 @@ export function Composer({
                 <MousePointer2 aria-hidden className="h-4 w-4" />
               </button>
             )}
-            {voice.enabled && voice.phase === 'recording' && (
+            {!hosted && voice.enabled && voice.phase === 'recording' && (
               <VoiceMeter subscribe={voice.subscribeLevel} className="px-1 text-accent" />
             )}
-            {voice.enabled && (
+            {!hosted && voice.enabled && (
               <button
                 type="button"
                 aria-label={t(voice.phase === 'idle' ? 'voice.start' : 'voice.stop')}
@@ -670,17 +699,19 @@ export function Composer({
           {error}
         </p>
       )}
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          void addFiles(Array.from(e.target.files ?? []))
-          e.target.value = ''
-        }}
-      />
+      {!hosted && (
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            void addFiles(Array.from(e.target.files ?? []))
+            e.target.value = ''
+          }}
+        />
+      )}
     </div>
   )
 }

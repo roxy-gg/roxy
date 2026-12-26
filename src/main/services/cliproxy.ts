@@ -999,6 +999,29 @@ export function reconcileConnections(): Promise<ConnectedProvider[]> {
   return withConnections(reconcileConnectionsUnlocked)
 }
 
+/** A hosted approval must not import unrelated accounts from the sidecar. */
+export function bindHostedAccount(
+  seedId: string,
+  approved: CliProxyAccount
+): Promise<ConnectedProvider> {
+  return withConnections(async () => {
+    const url = await ensureRunning()
+    const account = (await readAccounts(true)).find(
+      (a) =>
+        a.file === approved.file &&
+        a.type === specFor(seedId).upstream &&
+        a.email === approved.email
+    )
+    if (!account || account.disabled) throw Error('provider')
+    const prefix = await setAccountPrefix(account.file)
+    return repo.storeCliProxyProvider(seedId, url, await localApiKey(), {
+      file: account.file,
+      email: account.email,
+      prefix
+    })
+  })
+}
+
 /** Never fall back from a missing/unhealthy binding to another account. */
 export function prepareConnection(connectionId: string): Promise<ConnectedProvider> {
   return withConnections(async () => {
@@ -1354,7 +1377,7 @@ function stableAuthJson(value: unknown): string {
   return JSON.stringify(value)
 }
 
-function finishLogin(loginState: string): void {
+export function finishLogin(loginState: string): void {
   const attempt = loginAttempts.get(loginState)
   if (!attempt) return
   clearTimeout(attempt.timer)
@@ -1366,7 +1389,10 @@ function finishLogin(loginState: string): void {
 }
 
 /** Reserve the upstream until pollLogin completes (not merely until URL return). */
-export async function startLogin(providerId = CODEX_PROVIDER_ID): Promise<CliProxyLoginStart> {
+export async function startLogin(
+  providerId = CODEX_PROVIDER_ID,
+  hosted = false
+): Promise<CliProxyLoginStart> {
   specFor(providerId)
   if (activeLogins.has(providerId))
     throw new Error('A sign-in for this subscription is already in progress.')
@@ -1374,7 +1400,7 @@ export async function startLogin(providerId = CODEX_PROVIDER_ID): Promise<CliPro
   try {
     await ensureRunning()
     const before = await authSnapshot(providerId)
-    const login = await startLoginUnlocked(providerId)
+    const login = await startLoginUnlocked(providerId, hosted)
     const timer = setTimeout(() => finishLogin(login.state), LOGIN_TIMEOUT_MS)
     timer.unref?.()
     loginAttempts.set(login.state, {
@@ -1452,11 +1478,12 @@ export async function loginConnection(
  * in, which is the worst possible moment to discover it.
  */
 async function startLoginUnlocked(
-  providerId: string = CODEX_PROVIDER_ID
+  providerId: string = CODEX_PROVIDER_ID,
+  hosted = false
 ): Promise<CliProxyLoginStart> {
   const spec = specFor(providerId)
   await ensureRunning()
-  if (spec.callbackPort !== null && !(await isPortFree(spec.callbackPort))) {
+  if (!hosted && spec.callbackPort !== null && !(await isPortFree(spec.callbackPort))) {
     throw new Error(
       `Port ${spec.callbackPort} is already in use, and the ${spec.accountLabel} sign-in redirect ` +
         `requires it. Close any running ${spec.accountLabel} CLI or proxy and try again.`
@@ -1478,7 +1505,7 @@ async function startLoginUnlocked(
     state?: string
     error?: string
     user_code?: string
-  }>(`${spec.authUrlPath}?is_webui=true`)
+  }>(`${spec.authUrlPath}?is_webui=${!hosted}`)
   if (!body.url || !body.state) throw new Error(body.error || 'Sign-in could not be started.')
   if (body.user_code) {
     update({ deviceCodes: { ...state.deviceCodes, [providerId]: body.user_code } })
@@ -1487,13 +1514,25 @@ async function startLoginUnlocked(
   // Confirm the listener is actually up before sending anyone to the browser.
   // The endpoint returning 200 is not evidence that the port got bound, and this
   // is the last moment we can fail cheaply.
-  if (spec.callbackPort !== null && !(await waitForCallbackListener(spec.callbackPort))) {
+  if (
+    !hosted &&
+    spec.callbackPort !== null &&
+    !(await waitForCallbackListener(spec.callbackPort))
+  ) {
     throw new Error(
       'The sign-in listener could not start. Something may be blocking port ' +
         `${spec.callbackPort} on this machine.`
     )
   }
   return { url: body.url, state: body.state }
+}
+
+// Hosted sign-ins use CLIProxy's published OAuth callback API rather than
+// opening a second listener on the Linux node. State belongs to this process.
+export async function completeHostedLogin(state: string, code: string): Promise<void> {
+  const attempt = loginAttempts.get(state)
+  if (!attempt || Date.now() >= attempt.deadline) throw Error('Expired sign-in')
+  await management('/oauth-callback', { method: 'POST', body: JSON.stringify({ state, code }) })
 }
 
 /**

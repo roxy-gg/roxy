@@ -1,6 +1,6 @@
 {
   "name": "roxy",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Roxy — an open-source AI coding agent for engineers.",
   "main": "./out/main/index.js",
   "author": "Roxy (https://github.com/roxy-gg/roxy)",
@@ -14,6 +14,7 @@
   },
   "scripts": {
     "postinstall": "node script/rebuild-native.mjs",
+    "smoke:hosting": "esbuild test/hosting.ts --bundle --platform=node --format=cjs --packages=external --outfile=out/hosting-test/hosting.cjs && electron out/hosting-test/hosting.cjs",
     "predev": "node script/predev.mjs",
     "dev": "electron-vite dev",
     "start": "electron-vite preview",

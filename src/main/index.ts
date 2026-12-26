@@ -58,6 +58,8 @@ protocol.registerSchemesAsPrivileged([
   }
 ])
 
+const hosted = process.platform === 'linux' && process.argv.includes('--hosted')
+if (hosted && !app.requestSingleInstanceLock()) app.exit(1)
 let primaryWindow: BrowserWindow | null = null
 
 function createWindow(): BrowserWindow {
@@ -201,6 +203,19 @@ app.whenReady().then(() => {
   // Open the database (runs migrations) and wire up IPC before the first window.
   getDb()
   protocol.handle('roxy-media', serveWorkspaceMedia)
+  if (hosted) {
+    process.on('SIGTERM', () => app.quit())
+    void import('./hosting/runtime')
+      .then(async ({ startHostedRuntime }) => {
+        await startHostedRuntime()
+        startAutomation()
+      })
+      .catch((error) => {
+        console.error('Hosting startup failed', error)
+        app.exit(1)
+      })
+    return
+  }
   registerIpc()
   // Anonymous usage tracking (opt-out in Settings). Deliberately after the DB
   // and IPC are up so nothing here can delay the first window, and it owns its
@@ -228,7 +243,7 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (!hosted && process.platform !== 'darwin') {
     app.quit()
   }
 })

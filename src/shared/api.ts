@@ -819,6 +819,7 @@ export type SetWorktreeRootResult =
   | { ok: false; error: WorktreeRootError }
 
 export interface RoxyApi {
+  hosting: import('./hosting').HostingApi
   cheat: {
     state(): Promise<CheatState>
     update(patch: Partial<CheatPreferences>): Promise<CheatResult>
