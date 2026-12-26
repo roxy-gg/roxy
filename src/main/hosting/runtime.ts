@@ -66,8 +66,12 @@ import { connectVerifiedProvider } from '../services/provider-connect'
 import { refreshSkills } from '../services/skills'
 import { upload, installProject, transfer, receive } from './files'
 import { exportCommits } from './repository'
+import { installGit } from './git-auth'
+import { connectGit, disconnectGit, gitAccounts, startGitHelper } from './git-store'
+import { installSubscription } from './grants'
 import {
   accounts,
+  acceptSubscription,
   authorize,
   authorization,
   cancelAuthorization,
@@ -106,6 +110,8 @@ const setupInput = z.object({
 })
 const inputSchema = z.union([
   action,
+  installGit,
+  installSubscription,
   setupInput,
   upload,
   callback,
@@ -257,6 +263,23 @@ async function configure(input: z.infer<typeof setupInput>): Promise<HostReply> 
 
 export async function handleHostedRequest(value: unknown): Promise<HostReply> {
   const input = inputSchema.parse(value)
+  if (input.op === 'installGit') {
+    await connectGit(input.grant, input.revision).catch((error) => {
+      if (error instanceof Error && error.message === 'stale') throw error
+      throw Error('provider')
+    })
+    return { gitAccounts: gitAccounts() }
+  }
+  if (input.op === 'disconnectGit') {
+    disconnectGit(input.provider, input.revision)
+    return { gitAccounts: gitAccounts() }
+  }
+  if (input.op === 'installSubscription') {
+    await acceptSubscription(input).catch(() => {
+      throw Error('provider')
+    })
+    return {}
+  }
   if (input.op === 'setup') return configure(input)
   if (input.op === 'authorize') return authorize(input.profile)
   if (input.op === 'authorization') return { attempt: authorization(input.id) }
@@ -306,6 +329,8 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
       .filter((path) => dirname(path) === root() && projectName.safeParse(basename(path)).success)
     return {
       gitTransfer: true,
+      desktopSignIn: true,
+      gitAccounts: gitAccounts(),
       configured:
         !!getDb().prepare('SELECT 1 FROM hosting_state WHERE id=?').get('configured') ||
         !!chats.length,
@@ -607,6 +632,7 @@ export async function handleHostedRequest(value: unknown): Promise<HostReply> {
 
 export function initHostedStorage(): void {
   getDb().exec(`CREATE TABLE IF NOT EXISTS hosting_state(id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS hosting_git(provider TEXT PRIMARY KEY,revision TEXT NOT NULL,data TEXT NOT NULL,invalid INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS hosting_profiles(id TEXT PRIMARY KEY,profile TEXT NOT NULL)`)
 }
 
@@ -614,6 +640,7 @@ export async function startHostedRuntime(): Promise<void> {
   const socket = '/run/roxy/runtime.sock'
   await fs.mkdir(root(), { recursive: true })
   initHostedStorage()
+  await startGitHelper()
   await fs.rm(socket, { force: true })
   const server = createServer(async (req, res) => {
     try {

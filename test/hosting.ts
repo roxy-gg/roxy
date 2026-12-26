@@ -24,7 +24,10 @@ import {
 import { post } from '../src/main/hosting/transport'
 import { openApproval } from '../src/main/hosting/signin'
 import { subscriptions } from '../src/main/hosting/client'
-import { matchesAccount, replySchema, subscription } from '../src/shared/hosting'
+import { clientAction, matchesAccount, replySchema, subscription } from '../src/shared/hosting'
+import { beginDesktopLogin, pollDesktopLogin } from '../src/main/hosting/desktop-login'
+import { gitCredential } from '../src/main/hosting/git-store'
+import { installSubscription } from '../src/main/hosting/grants'
 import { startAutomation, stopAutomation } from '../src/main/services/automation'
 import { claimTurn } from '../src/main/services/turn-state'
 import { displayParts } from '../src/main/hosting/transcript'
@@ -96,6 +99,137 @@ async function transport(): Promise<void> {
   }
 }
 
+async function testGitLogin(): Promise<void> {
+  const original = globalThis.fetch
+  const host = 'fixture-host'
+  const doc = 'capability[]=authtype\ncapability[]=state\nprotocol=https\nhost=github.com\n'
+  const start = {
+    op: 'signInGit' as const,
+    provider: 'github' as const,
+    method: { type: 'device' as const, clientId: 'fixture-client' }
+  }
+  let renewals = 0
+  let user = 42
+  globalThis.fetch = async (url, init) => {
+    const fields = new URLSearchParams(String(init?.body))
+    if (String(url) === 'https://github.com/login/device/code') {
+      assert.equal(fields.get('scope'), 'repo')
+      return Response.json({
+        user_code: 'TEST',
+        device_code: 'private-device',
+        expires_in: 120,
+        interval: 1
+      })
+    }
+    if (String(url) === 'https://github.com/login/oauth/access_token') {
+      if (fields.get('grant_type') === 'refresh_token') {
+        renewals++
+        assert.equal(fields.get('refresh_token'), 'private-refresh')
+        return Response.json({
+          access_token: 'private-rotated',
+          refresh_token: 'private-next',
+          expires_in: 3600
+        })
+      }
+      assert.equal(fields.get('device_code'), 'private-device')
+      return Response.json({
+        access_token: 'private-access',
+        refresh_token: 'private-refresh',
+        expires_in: 30
+      })
+    }
+    if (String(url) === 'https://api.github.com/user')
+      return Response.json({ id: user, login: 'demo' })
+    if (String(url) === 'https://gitlab.com/api/v4/user') {
+      assert.equal(new Headers(init?.headers).get('private-token'), 'private-lab')
+      return Response.json({ id: 7, username: 'test' })
+    }
+    if (String(url) === 'https://dev.azure.com/team/_apis/connectionData')
+      return Response.json({ authenticatedUser: { id: randomUUID(), providerDisplayName: 'test' } })
+    throw Error('unexpected URL')
+  }
+  try {
+    const open = async (url: string) => {
+      assert.equal(url, 'https://github.com/login/device')
+    }
+    const cancelled = beginDesktopLogin(host, start, open)
+    assert.equal((await pollDesktopLogin(host, cancelled.id, true, call)).status, 'failed')
+    const login = beginDesktopLogin(host, start, open)
+    assert.equal((await pollDesktopLogin('other', login.id, false, call)).status, 'failed')
+    const send = async (value: unknown) => {
+      assert.equal(clientAction.safeParse(value).success, false)
+      assert.ok(!JSON.stringify(value).includes('private-device'))
+      return call(value)
+    }
+    for (let i = 0; i < 100; i++) {
+      const attempt = await pollDesktopLogin(host, login.id, false, send)
+      assert.ok(!JSON.stringify(attempt).includes('private-'))
+      if (attempt.status !== 'waiting') {
+        assert.equal(attempt.status, 'connected')
+        break
+      }
+      await new Promise((r) => setTimeout(r, 30))
+    }
+    const state = await call({ op: 'list' })
+    const account = state.gitAccounts![0]
+    assert.equal(account.identity, 'demo')
+    assert.equal(account.renewable, true)
+    assert.ok(!JSON.stringify(state).includes('private-'))
+    assert.ok(
+      !JSON.stringify(getDb().prepare('SELECT * FROM hosting_git').all()).includes('private-')
+    )
+    assert.equal(await gitCredential('get', doc.replace('https', 'http')), '')
+    assert.equal(await gitCredential('get', doc.replace('github.com', 'github.com.invalid')), '')
+    const results = await Promise.all([gitCredential('get', doc), gitCredential('get', doc)])
+    assert.equal(renewals, 1)
+    assert.ok(
+      results.every((r) => r.includes('password=private-rotated') && !r.includes('private-next'))
+    )
+    await gitCredential('erase', doc + 'password=private-access\n')
+    assert.equal((await call({ op: 'list' })).gitAccounts![0].needsLogin, false)
+    await gitCredential('erase', doc + 'password=private-rotated\n')
+    assert.equal((await call({ op: 'list' })).gitAccounts![0].needsLogin, true)
+    const replace = {
+      op: 'installGit',
+      grant: { provider: 'github', accessToken: 'private-new' },
+      revision: account.revision
+    }
+    user = 44
+    await assert.rejects(call(replace), /provider/)
+    user = 42
+    const updated = (await call(replace)).gitAccounts![0]
+    assert.equal(updated.needsLogin, false)
+    assert.equal(updated.renewable, false)
+    await assert.rejects(call(replace), /stale/)
+    await call({ op: 'disconnectGit', provider: 'github', revision: updated.revision })
+    assert.equal(await gitCredential('get', doc), '')
+    const lab = await call({
+      op: 'installGit',
+      grant: { provider: 'gitlab', accessToken: 'private-lab' }
+    })
+    assert.equal(await gitCredential('get', doc), '')
+    assert.equal(
+      await gitCredential('get', doc.replace('github.com', 'gitlab.com')),
+      'username=oauth2\npassword=private-lab\n\n'
+    )
+    await call({ op: 'disconnectGit', provider: 'gitlab', revision: lab.gitAccounts![0].revision })
+    const azure = await call({
+      op: 'installGit',
+      grant: { provider: 'azure-devops', organization: 'team', accessToken: 'private-azure' }
+    })
+    const ado = 'protocol=https\nhost=dev.azure.com\npath='
+    assert.equal(await gitCredential('get', ado + 'team2/demo/_git/repo'), '')
+    assert.ok((await gitCredential('get', ado + 'team/demo/_git/repo')).includes('private-azure'))
+    await call({
+      op: 'disconnectGit',
+      provider: 'azure-devops',
+      revision: azure.gitAccounts![0].revision
+    })
+  } finally {
+    globalThis.fetch = original
+  }
+}
+
 async function testSubscriptions(session: string): Promise<void> {
   const original = globalThis.fetch
   const profile = { seedId: 'github-copilot', name: 'Work', identity: '123:demo', model: 'chosen' }
@@ -145,6 +279,52 @@ async function testSubscriptions(session: string): Promise<void> {
     }
     const linked = (await call({ op: 'list' })).accounts!.find((a) => a.seedId === profile.seedId)!
     assert.equal(linked.model, 'chosen')
+    const login = beginDesktopLogin(
+      'host',
+      { op: 'signInProvider', profile, reconnect: linked.id },
+      async (url) => {
+        assert.equal(url, loginUrl)
+      }
+    )
+    let finished = false
+    for (let i = 0; i < 100; i++) {
+      const attempt = await pollDesktopLogin('host', login.id, false, async (value) => {
+        assert.equal(clientAction.safeParse(value).success, false)
+        assert.equal(installSubscription.parse(value).grant.type, 'github-copilot')
+        return call(value)
+      })
+      assert.ok(!/fake-oauth|never-leave-host/.test(JSON.stringify(attempt)))
+      if (attempt.status !== 'waiting') {
+        finished = attempt.status === 'connected'
+        break
+      }
+      await new Promise((r) => setTimeout(r, 35))
+    }
+    assert.ok(finished)
+    const other = {
+      op: 'installSubscription',
+      profile: { ...profile, identity: '888:other' },
+      reconnect: linked.id,
+      grant: { type: 'github-copilot', accessToken: 'fake-oauth' }
+    }
+    await assert.rejects(call(other), /provider/)
+    const proxy = installSubscription.parse({
+      op: 'installSubscription',
+      profile: { name: 'test', seedId: 'codex-subscription' },
+      grant: {
+        type: 'codex',
+        access_token: 'fixture',
+        refresh_token: 'refresh',
+        base_url: 'https://example.org',
+        headers: {},
+        prefix: 'untrusted'
+      }
+    })
+    assert.deepEqual(proxy.grant, {
+      type: 'codex',
+      access_token: 'fixture',
+      refresh_token: 'refresh'
+    })
     assert.ok(matchesAccount({ ...profile, identity: '123:renamed' }, linked))
     const reused = await call({ op: 'authorize', profile: { ...profile, identity: '123:renamed' } })
     assert.equal(reused.attempt?.accountId, linked.id)
@@ -278,7 +458,7 @@ async function desktop(session: string): Promise<void> {
   let stopped = false
   ipcMain.handle(CHANNELS.hostingCall, async (_, id, action) => {
     assert.equal(id, 'demo')
-    if (action.op === 'authorize') {
+    if (['authorize', 'signInGit', 'signInProvider'].includes(action.op)) {
       authorizationRequests++
       throw Error('Unexpected authorization')
     }
@@ -297,7 +477,14 @@ async function desktop(session: string): Promise<void> {
       return { added: imports === 1 ? 3 : 0, skipped: imports === 1 ? 0 : 3, unlinked: 3 }
     }
     if (action.op === 'list' && imports < 2)
-      return { configured: true, sessions: [], accounts: [], profiles: [] }
+      return {
+        configured: true,
+        sessions: [],
+        accounts: [],
+        profiles: [],
+        desktopSignIn: true,
+        gitAccounts: []
+      }
     if (action.op === 'upload') return { uploadIssue: { reason: 'duplicate', path: 'example' } }
     if (action.op === 'setConfig' && action.patch.providerId) {
       assert.equal(action.patch.providerId, copilot.id)
@@ -418,10 +605,20 @@ async function desktop(session: string): Promise<void> {
    if(!form.elements.namedItem('sync').checked)throw Error('One-step setup not selected')
    form.requestSubmit()
    const box=await wait(()=>document.querySelector('input[name=skills]'))
+   if(document.querySelector('[data-host-link]'))throw Error('Inference shown during setup')
+   document.querySelector('[data-host-step="2"]').click()
+   await wait(()=>document.querySelectorAll('[data-host-git]').length===3)
+   document.querySelector('[data-host-git="azure-devops"]').click()
+   await wait(()=>document.querySelector('input[name=org]'))
+   document.querySelector('[data-host-step="0"]').click()
+   await wait(()=>!box.form.hidden)
+   box.form.requestSubmit()
    await wait(()=>document.querySelectorAll('[data-host-link]').length===3)
    if(box.form.querySelector('input[name=key],input[name=model]'))throw Error('Unexpected manual fields')
    if(box.form.querySelector('input[name=subscription]')) throw Error('Setup must not trigger sign-in')
    await wait(()=>document.querySelector('#settings-hosting-panel [role=status]')?.textContent.includes('Added 3'))
+   document.querySelector('[data-host-step="0"]').click()
+   await wait(()=>!box.form.hidden)
    box.form.requestSubmit()
    await wait(()=>document.querySelector('#settings-hosting-panel [role=status]')?.textContent.includes('Kept 3'))
    location.hash='/'
@@ -586,6 +783,11 @@ async function desktop(session: string): Promise<void> {
 async function testPublication(): Promise<void> {
   const origin = 'https://github.com/example/demo.git'
   assert.equal(cleanOrigin('git@github.com:example/demo.git'), origin)
+  assert.equal(
+    cleanOrigin('git@ssh.dev.azure.com:v3/team/My%20Project/code'),
+    'https://dev.azure.com/team/My%20Project/_git/code'
+  )
+  assert.equal(cleanOrigin('https://dev.azure.com/team/project/_git/%2e%2e'), undefined)
   assert.equal(cleanOrigin('https://user:fixture@github.com/example/demo'), origin)
   for (const bad of [
     'file:///tmp/fake',
@@ -966,6 +1168,7 @@ async function main(): Promise<void> {
   ])
     assert.equal(allowed(path), false)
   initHostedStorage()
+  await testGitLogin()
   assert.equal((await call({ op: 'list' })).configured, false)
   await testUploads()
   const setup = {

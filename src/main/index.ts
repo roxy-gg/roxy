@@ -204,7 +204,7 @@ app.whenReady().then(() => {
   getDb()
   protocol.handle('roxy-media', serveWorkspaceMedia)
   if (hosted) {
-    process.on('SIGTERM', () => app.quit())
+    // Electron handles SIGTERM on Linux and enters the will-quit path below.
     void import('./hosting/runtime')
       .then(async ({ startHostedRuntime }) => {
         await startHostedRuntime()
@@ -263,7 +263,12 @@ app.on('will-quit', (event) => {
     shutdownCheatTools()
     void shutdownEngineeringTools()
       .catch(console.error)
-      .finally(() => app.quit())
+      .finally(() => {
+        // Without windows the promise can settle before Electron clears its
+        // quitting flag, so a synchronous second quit would be ignored.
+        if (hosted) setImmediate(() => app.quit())
+        else app.quit()
+      })
     return
   }
   shutdownVoice()

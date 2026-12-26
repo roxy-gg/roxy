@@ -26,7 +26,8 @@ export async function openApproval(
   seedId: string,
   raw: string,
   submit: (state: string, code: string) => Promise<void>,
-  open = shell.openExternal
+  open = shell.openExternal,
+  localProxyPort?: number
 ): Promise<() => void> {
   const url = new URL(raw)
   if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash)
@@ -58,6 +59,11 @@ export async function openApproval(
   if (seedId === 'devin-subscription') {
     if (!/^http:\/\/127\.0\.0\.1:83(?:1[7-9]|[2-9]\d)\/callback$/.test(redirect))
       throw Error('provider')
+    if (localProxyPort !== undefined) {
+      if (Number(target.port) !== localProxyPort) throw Error('provider')
+      await open(url.href)
+      return () => {}
+    }
   } else if (redirect !== spec[1]) throw Error('provider')
   let consumed = false
   const server = createServer(async (req, res) => {

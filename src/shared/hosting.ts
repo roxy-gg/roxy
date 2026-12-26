@@ -107,6 +107,20 @@ export const attempt = z.object({
 })
 export type Attempt = z.infer<typeof attempt>
 
+export const gitProvider = z.enum(['github', 'gitlab', 'azure-devops'])
+export type GitProvider = z.infer<typeof gitProvider>
+export const gitOrganization = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,49}$/)
+export const publicClientId = z.string().regex(/^[a-zA-Z0-9._-]{3,128}$/)
+const gitAccount = z.object({
+  provider: gitProvider,
+  identity: z.string().min(1).max(320),
+  organization: gitOrganization.optional(),
+  renewable: z.boolean(),
+  needsLogin: z.boolean(),
+  revision: z.string().uuid()
+})
+export type GitAccount = z.infer<typeof gitAccount>
+
 export const serverSchema = z.object({ id: z.string(), name: z.string(), address: z.string() })
 export type Host = z.infer<typeof serverSchema>
 export const projectName = z
@@ -173,6 +187,7 @@ export const action = z.discriminatedUnion('op', [
     revision: z.string().regex(/^[a-f0-9]{64}$/)
   }),
   z.object({ op: z.literal('list') }),
+  z.object({ op: z.literal('disconnectGit'), provider: gitProvider, revision: z.string().uuid() }),
   z.object({ op: z.literal('authorize'), profile: subscription }),
   z.object({ op: z.literal('authorization'), id: z.string().uuid() }),
   z.object({ op: z.literal('cancelAuthorization'), id: z.string().uuid() }),
@@ -232,12 +247,38 @@ export const action = z.discriminatedUnion('op', [
 ])
 export const clientAction = z.union([
   action,
+  z.object({
+    op: z.literal('signInProvider'),
+    profile: subscription,
+    reconnect: z.string().min(1).optional()
+  }),
+  z.object({
+    op: z.literal('signInGit'),
+    provider: gitProvider,
+    organization: gitOrganization.optional(),
+    revision: z.string().uuid().optional(),
+    method: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('device'), clientId: publicClientId.optional() }),
+      z.object({
+        type: z.literal('token'),
+        token: z.string().trim().min(1).max(8192).regex(/^\S+$/)
+      })
+    ])
+  }),
+  z.object({
+    op: z.literal('signInStatus'),
+    id: z.string().uuid(),
+    cancel: z.boolean().optional()
+  }),
   session.extend({ op: z.literal('publishPR'), title: z.string().trim().min(1).max(200) }),
   z.object({ op: z.literal('setup'), choices: setup }),
   z.object({ op: z.literal('upload'), project: projectName.optional() })
 ])
 export type HostAction = z.infer<typeof clientAction>
 export const replySchema = z.object({
+  desktopSignIn: z.boolean().optional(),
+  gitAccounts: gitAccount.array().optional(),
+  gitOAuth: gitProvider.array().optional(),
   profiles: setupProfile.array().optional(),
   added: z.number().optional(),
   unlinked: z.number().optional(),

@@ -9,6 +9,7 @@
  * by llm.ts for model discovery and inference. Uses the public Copilot client id
  * that community tooling uses for the device flow.
  */
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { DeviceFlowStart } from '../../shared/types'
 import type { CopilotCredential } from '../db/repo'
 import { ModelHttpError } from './model-http-error'
@@ -18,8 +19,6 @@ const USER_AGENT = 'Roxy'
 
 const DEVICE_CODE_URL = 'https://github.com/login/device/code'
 const ACCESS_TOKEN_URL = 'https://github.com/login/oauth/access_token'
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 interface GitHubTokenResponse {
   access_token?: string
@@ -172,13 +171,14 @@ export async function accountIdentity(accessToken: string): Promise<string> {
 /** Poll until authorized, retaining refresh/expiry fields when GitHub supplies them. */
 export async function pollForToken(
   deviceCode: string,
-  interval: number
+  interval: number,
+  signal?: AbortSignal
 ): Promise<CopilotCredential> {
   let waitMs = Math.max(1, interval) * 1000
   const deadline = Date.now() + 15 * 60 * 1000
 
   while (Date.now() < deadline) {
-    await sleep(waitMs)
+    await sleep(waitMs, undefined, { signal })
     const startedAt = Date.now()
     const res = await fetch(ACCESS_TOKEN_URL, {
       method: 'POST',
