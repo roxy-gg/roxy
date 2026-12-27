@@ -1,4 +1,5 @@
 import { EngineeringTools } from '../components/EngineeringTools'
+import { AnimationTools } from '../components/AnimationTools'
 import { CheatTools } from '../components/CheatTools'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -545,6 +546,16 @@ export default function Settings(): JSX.Element {
           hidden={panel !== 'cheat'}
         >
           {(visited.has('cheat') || panel === 'cheat') && <CheatTools active={panel === 'cheat'} />}
+        </div>
+        <div
+          id="settings-animation-panel"
+          role="region"
+          aria-labelledby="settings-animation"
+          hidden={panel !== 'animation'}
+        >
+          {(visited.has('animation') || panel === 'animation') && (
+            <AnimationTools active={panel === 'animation'} />
+          )}
         </div>
         <div
           id="settings-activity-panel"

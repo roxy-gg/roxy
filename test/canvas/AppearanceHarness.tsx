@@ -3,6 +3,8 @@ import {
   engineeringPreferences,
   type EngineeringState
 } from '../../src/shared/engineering-tools'
+import { DEFAULT_EXPORT, type AnimationState } from '../../src/shared/animation-tools'
+import { englishStyle, STYLE_GROUPS } from '../../src/shared/animation-library'
 import { cheatPreferences, type CheatState } from '../../src/shared/cheat'
 import './BackgroundHarness'
 import { aggregateActivityDays } from '../../src/shared/activity'
@@ -52,7 +54,145 @@ export function setEngineeringState(patch: Partial<EngineeringState>): void {
   engineeringState = { ...engineeringState, ...patch }
   engineeringChanged()
 }
+let importedStyles = false
+let animationState: AnimationState = {
+  choice: null,
+  alpineReady: false,
+  alpineSetup: {
+    supported: true,
+    checks: {
+      engine: false,
+      python: false,
+      graphics: false,
+      media: false,
+      doctor: false,
+      test: false
+    }
+  },
+  blockReady: false,
+  blockSetup: {
+    supported: true,
+    studio: false,
+    checks: { engine: false, blender: false, python: false, media: false, test: false }
+  },
+  studioReady: false,
+  output: DEFAULT_EXPORT,
+  enabled: false,
+  installed: [],
+  guidance: true,
+  ready: false,
+  downloading: false
+}
+const animationCallbacks = new Set<(state: AnimationState) => void>()
+function changeAnimation(patch: Partial<AnimationState>): void {
+  animationState = { ...animationState, ...patch }
+  for (const cb of animationCallbacks) cb(animationState)
+}
 Object.assign(window.roxy, {
+  animation: {
+    installAlpine: async () =>
+      changeAnimation({
+        alpineReady: true,
+        alpineSetup: {
+          supported: true,
+          checks: {
+            engine: true,
+            python: true,
+            graphics: true,
+            media: true,
+            doctor: true,
+            test: true
+          }
+        }
+      }),
+    installBlocks: async () =>
+      changeAnimation({
+        blockReady: true,
+        blockSetup: {
+          supported: true,
+          studio: false,
+          checks: { engine: true, blender: true, python: true, media: true, test: true }
+        }
+      }),
+    demo: async () => 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
+    browse: async (query, cursor) =>
+      !query && !cursor && importedStyles
+        ? {
+            entries: [
+              {
+                id: 'workshop-style-00000000-0000-4000-8000-000000000002',
+                originalId: 'lemo-art-deco',
+                name: 'Duplicate',
+                group: 'Studio',
+                dimension: '2D',
+                description: '',
+                credit: 'Test',
+                source: '',
+                image: '',
+                workshop: true
+              }
+            ],
+            nextCursor: 24
+          }
+        : {
+            entries: [
+              {
+                id: 'workshop-style-00000000-0000-4000-8000-000000000001',
+                name: 'Workshop test',
+                group: 'Studio',
+                dimension: '2D',
+                description: 'Test style',
+                credit: 'Test',
+                source: '',
+                image: '',
+                workshop: true
+              }
+            ],
+            nextCursor: null
+          },
+    media: async () => 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
+    library: async () =>
+      importedStyles
+        ? Object.entries(STYLE_GROUPS).flatMap(([group, ids]) =>
+            ids.map((id) => ({
+              group,
+              id,
+              name: id,
+              dimension: '2D' as const,
+              description: 'Test description',
+              credit: 'Test credit',
+              ...englishStyle(id, 'Test credit'),
+              source: '',
+              image: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
+            }))
+          )
+        : [],
+    guide: async (id) => 'Test guide for ' + id,
+    importLibrary: async () => {
+      importedStyles = true
+      return true
+    },
+    state: async () => animationState,
+    update: async (patch) => {
+      if (patch.choice?.mode === 'workshop')
+        patch.installed = [...new Set([...animationState.installed, patch.choice.id])]
+      if (
+        patch.installed &&
+        !patch.choice &&
+        animationState.choice?.mode === 'workshop' &&
+        !patch.installed.includes(animationState.choice.id)
+      )
+        patch.choice = null
+      changeAnimation(patch)
+    },
+    install: async (workshopOnly) =>
+      changeAnimation({ ready: true, studioReady: !workshopOnly || animationState.studioReady }),
+    cancel: async () => {},
+    onChanged: (cb) => {
+      animationCallbacks.add(cb)
+      return () => animationCallbacks.delete(cb)
+    }
+  } satisfies typeof window.roxy.animation,
   hosting: {
     list: async () => [],
     subscriptions: async () => []

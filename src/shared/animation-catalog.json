@@ -1,0 +1,719 @@
+{
+  "default": [
+    "Nilo Studio Default",
+    "Flat illustrations gain depth from layered camera moves, natural character proportions, music and effects in your brand colors."
+  ],
+  "nilo-picaro": [
+    "Playful Silhouettes",
+    "Bold shapes, solid colors and exaggerated poses keep the action quick and expressive."
+  ],
+  "nilo-pegatina": [
+    "Sticker Cutouts",
+    "Thick outlines and white borders turn characters and objects into colorful stickers."
+  ],
+  "nilo-grano": [
+    "Ink and Grain",
+    "Tiny dots of ink give borderless shapes the depth and texture of a printed illustration."
+  ],
+  "nilo-volumen": [
+    "Soft Shapes",
+    "Rounded forms, gentle highlights and soft shadows give objects a toy-like finish."
+  ],
+  "nilo-pincel": [
+    "Brushwork",
+    "The edges of ink strokes shift as though someone were repainting each frame."
+  ],
+  "nilo-dostonos": [
+    "Two Tones",
+    "Clean geometric shapes split into brightly colored areas of light and shade."
+  ],
+  "editar-dinamico": [
+    "Dynamic Video Edit",
+    "Add bold captions below the speaker's chin, highlight key words and mix in zooms, graphics, music and effects. Keep the logo visible throughout."
+  ],
+  "editar-limpio": [
+    "Clean Video Edit",
+    "Remove pauses and mistakes, then add understated subtitles and a logo without distracting from the speaker."
+  ],
+  "gancho-animacion": [
+    "Live Hook and Animation",
+    "Open with a full-screen clip of the speaker, then switch to a branded animated explanation with the same voice."
+  ],
+  "lanzamiento": [
+    "Launch Trailer",
+    "Open with a typed hook, move through real interface cards in 2.5D and cut to the music. Finish with the logo and a call to action."
+  ],
+  "trazos-isometrico": [
+    "Isometric Line Model",
+    "Assemble a miniature scene from crisp overhead drawings. Use one accent color to trace a path through the model."
+  ],
+  "trazos-isometrico-noche": [
+    "City of Lights",
+    "Glowing windows and paths guide the eye through a dark isometric city."
+  ],
+  "trazos-tinta": [
+    "Hatched Ink",
+    "Slightly shifting pen lines, crosshatched shadows and a limited palette give the scene a hand-drawn look."
+  ],
+  "trazos-pizarra": [
+    "Formula Board",
+    "Draw curves, arrows and formulas step by step on a dark board. Give each color a consistent meaning."
+  ],
+  "hf-0": [
+    "3D Typography",
+    "Large, easy-to-read letters rotate into view in time with the narration."
+  ],
+  "hf-1": [
+    "Flat Animation Explainer",
+    "Illustrated characters and objects explain an idea one step at a time."
+  ],
+  "hf-2": [
+    "Interfaces and Newsprint",
+    "Animate screens, websites and newspaper pages as a reader would navigate them."
+  ],
+  "hf-3": ["Generative Art", "Code generates abstract shapes, particles and evolving patterns."],
+  "pixelfx": [
+    "Pixel Art and Effects",
+    "Combine pixel characters with fire, magic, impacts and coins for a retro game look."
+  ],
+  "animacion-base": [
+    "Character Animation",
+    "Animate expressive poses and gestures frame by frame with GPU rendering."
+  ],
+  "sc-opening": [
+    "Product Openers",
+    "Introduce an app, website or product with a cinematic opening shot."
+  ],
+  "sc-camera": [
+    "Camera Moves",
+    "Guide viewers through a product with pans, close-ups and changes in perspective."
+  ],
+  "sc-data": [
+    "Product Data",
+    "Reveal key metrics in a product demo with animated numbers and charts."
+  ],
+  "sc-effects": [
+    "Light and Texture",
+    "Use shifting light and surface texture to bring out product details."
+  ],
+  "sc-interaction": [
+    "App Interactions",
+    "Show how an interface responds to taps, clicks and gestures."
+  ],
+  "sc-outro": [
+    "Brand Endings",
+    "Close a product film with a logo reveal and a clear final message."
+  ],
+  "sc-rhythm": ["Beat-Synced Editing", "Time cuts and motion to the soundtrack of a product demo."],
+  "sc-transition": [
+    "Product Transitions",
+    "Connect screens and features with cinematic scene transitions."
+  ],
+  "sc-typography": [
+    "Product Typography",
+    "Animate headlines and labels to introduce a product's key features."
+  ],
+  "sc-ui-entrance": [
+    "Interface Reveals",
+    "Bring panels, buttons and labels into view as an interface takes shape."
+  ],
+  "lemo-archive-lighttable": [
+    "Archive Light Table",
+    "Examine negatives and documents under a magnifying glass to compare conflicting dates and figures."
+  ],
+  "lemo-art-deco": [
+    "Golden Art Deco",
+    "Gold lines, symmetry and stepped geometric shapes evoke the glamour of a period piece."
+  ],
+  "lemo-ascii-crt": [
+    "ASCII CRT Terminal",
+    "Characters form images on a vintage monitor with scan lines and an amber glow."
+  ],
+  "lemo-assembly-line-diagram": [
+    "Assembly Line Diagram",
+    "Follow a process from station to station, showing each part and what it does."
+  ],
+  "lemo-backrooms": [
+    "Liminal Found Footage",
+    "Grainy handheld footage builds suspense as the camera explores empty, unsettling spaces."
+  ],
+  "lemo-bauhaus-shapes": [
+    "Bauhaus Shapes",
+    "Primary-colored dots, circles, triangles and bars illustrate ideas and mark chapter breaks."
+  ],
+  "lemo-blueprint": [
+    "Animated Blueprint",
+    "White lines sketch, disassemble and rebuild an object against engineering blue, with measurements and revision notes."
+  ],
+  "lemo-brick-toy": [
+    "Toy Brick World",
+    "Build colorful characters and scenery from interlocking plastic bricks, one piece at a time."
+  ],
+  "lemo-briefing-board": [
+    "Engineering Briefing Board",
+    "Compare designs and test results on one technical board. A final constraint decides which design wins."
+  ],
+  "lemo-caption-news": [
+    "Captioned News",
+    "Large captions and data graphics tell a news story that works even with the sound off."
+  ],
+  "lemo-cel-anime-80s": [
+    "1980s Cel Anime",
+    "Flat colors, sharp shadows and neon flashes capture the look of hand-drawn 1980s animation."
+  ],
+  "lemo-chalkboard": [
+    "Classroom Chalkboard",
+    "Chalk drawings and lettering appear, disappear and change as the lesson unfolds."
+  ],
+  "lemo-circuit-board": [
+    "Copper Circuit Board",
+    "Light pulses travel along copper traces on a green board to show how energy flows."
+  ],
+  "lemo-city-symphony": [
+    "City Symphony",
+    "A day in the city unfolds in time-lapse as traffic and lights move to the beat."
+  ],
+  "lemo-colored-pencil": [
+    "Colored Pencil Science",
+    "Soft pencil layers and transparent cutaways reveal what lies beneath the surface."
+  ],
+  "lemo-comic-history": [
+    "History in Comics",
+    "Comic panels show territories changing hands while the people who live there stay in place."
+  ],
+  "lemo-countdown": [
+    "Split-Screen Countdown",
+    "Countdown panels open and merge into one image at the decisive moment."
+  ],
+  "lemo-crayon-book": [
+    "Crayon Picture Book",
+    "Bright colors and textured crayon strokes give a bedtime story a warm, handmade feel."
+  ],
+  "lemo-crayon-world": [
+    "3D Crayon World",
+    "Travel through a three-dimensional crayon drawing to discover a character and a small, personal detail."
+  ],
+  "lemo-dark-documentary": [
+    "Radar Documentary",
+    "Dark archival footage, sweeping radar and giant antennas build tension around a historical event."
+  ],
+  "lemo-dark-keynote": [
+    "Dark Tech Keynote",
+    "Present a product against black with accent lighting and precise interface animations."
+  ],
+  "lemo-data-physical": [
+    "Physical Data",
+    "Turn quantities into objects that stack and rotate so viewers can compare them directly."
+  ],
+  "lemo-dataviz": [
+    "Data Storytelling",
+    "Clear animated charts tell a story by comparing data across decades."
+  ],
+  "lemo-desktop-flythrough": [
+    "Desktop Flythrough",
+    "Fly over app cards on a lit desk and follow information as it moves between devices."
+  ],
+  "lemo-double-exposure": [
+    "Double Exposure",
+    "Landscapes fill silhouettes and dissolve gently into the next scene."
+  ],
+  "lemo-engraving": [
+    "Copperplate Engraving",
+    "Natural history illustrations draw themselves line by line before a final watercolor wash."
+  ],
+  "lemo-firefly-pointillism": [
+    "Firefly Pointillism",
+    "Flickering points of light form a night scene and gradually merge into a single shape."
+  ],
+  "lemo-flat-space-explainer": [
+    "Zoom Through Scale",
+    "A probe zooms from one landmark to the next, shrinking the view from a galaxy to a virus."
+  ],
+  "lemo-game-show": [
+    "Rhythm Game Show",
+    "Facts and dates enter on the beat, and a scoreboard closes the show."
+  ],
+  "lemo-gilded-illumination": [
+    "Illuminated Manuscript",
+    "Gold leaf glints across flat manuscript illustrations to highlight important details."
+  ],
+  "lemo-glass-product": [
+    "Glass Product Render",
+    "Sweeping light, reflections and refraction reveal a glass product in close-up."
+  ],
+  "lemo-halftone-dossier": [
+    "Halftone Dossier",
+    "A police file printed in halftone dots tells a character's life story with a comic twist."
+  ],
+  "lemo-hardcore-info": [
+    "Technical Cutaway",
+    "Fine outlines separate an object into layers to show how every part works, down to the casing."
+  ],
+  "lemo-hd-2d": [
+    "2.5D Pixel Art",
+    "A character crosses forests and cliffs in a layered pixel landscape with dynamic lighting."
+  ],
+  "lemo-hologram-hud": [
+    "Sci-Fi Hologram HUD",
+    "A holographic scan locks onto individual parts and displays their data on screen."
+  ],
+  "lemo-impasto": [
+    "Impasto Oil Painting",
+    "Thick, visible brushstrokes slowly bring color to a gray, rainy scene."
+  ],
+  "lemo-ink-wash": [
+    "Chinese Ink Wash",
+    "Black ink spreads across rice paper before a single brushstroke divides the scene."
+  ],
+  "lemo-instruction-manual": [
+    "Illustrated Instructions",
+    "Numbered steps, arrows and exploded views guide a beginner through assembly."
+  ],
+  "lemo-ipad-sketch": [
+    "Tablet Sketch Explainer",
+    "A pencil drawing changes color as it traces an ingredient from its source to the cup."
+  ],
+  "lemo-iso-infographic": [
+    "Isometric Infographic",
+    "Follow a process through an isometric world of buildings and routes in one continuous shot."
+  ],
+  "lemo-isometric-picture-book": [
+    "Isometric Crowd Scene",
+    "Tiny people moving through a model show why one route is nearly twice as fast as another."
+  ],
+  "lemo-kino-montage": [
+    "Constructivist Montage",
+    "Hard cuts between photos, bold titles and archival footage tell a story of collective effort."
+  ],
+  "lemo-lidar-survey": [
+    "LiDAR Survey",
+    "A laser survey strips away the tree canopy to reveal hidden walls and roads."
+  ],
+  "lemo-lowpoly-island": [
+    "Isometric Low-Poly Island",
+    "A village grows tile by tile from an empty sea as daylight fades into a starry night."
+  ],
+  "lemo-manga-panels": [
+    "Manga Panels",
+    "Speed lines and rapid panel changes stretch a single instant across a sequence of images."
+  ],
+  "lemo-map-explainer": [
+    "3D Map Explainer",
+    "Zoom from the globe to a narrow strait, revealing trade routes, the seabed and pipelines."
+  ],
+  "lemo-marker-paper": [
+    "Marker on Paper",
+    "Quick marker strokes show each calculation and its result, one step at a time."
+  ],
+  "lemo-memphis-diorama": [
+    "Memphis Village",
+    "A brightly colored model village changes seasons in one shot, with a tree marking time."
+  ],
+  "lemo-microgame": [
+    "Microgame Frenzy",
+    "A clumsy hero tackles increasingly fast five-second challenges before a final boss encounter."
+  ],
+  "lemo-microscope": [
+    "Under the Microscope",
+    "Zoom from a tissue sample to a cell nucleus and measure two circles pixel by pixel."
+  ],
+  "lemo-midcentury-toon": [
+    "Midcentury Cartoon",
+    "Pastel shapes and flat 1950s illustrations explain a process like a friendly classroom film."
+  ],
+  "lemo-neon-tubes": [
+    "Neon Tubes",
+    "Neon signs flicker in the rain and reflect off a wet street at night."
+  ],
+  "lemo-news-package": [
+    "TV News Package",
+    "An opening sting, headline, price table and fact sheet form a complete broadcast report."
+  ],
+  "lemo-newsreel": [
+    "1920s Newsreel",
+    "Grainy silent footage and large title cards capture everyday fashions and customs."
+  ],
+  "lemo-one-bit-dither": [
+    "One-Bit Dithering",
+    "Two-tone dot patterns build an image line by line like an old fax machine."
+  ],
+  "lemo-one-line": [
+    "One-Line Story",
+    "A single continuous stroke draws a lifetime before a child takes the pencil and carries on."
+  ],
+  "lemo-oscilloscope-math": [
+    "Oscilloscope Math",
+    "Spinning circles combine into a square wave. Zoom in to see why one spike never disappears."
+  ],
+  "lemo-paper-lantern": [
+    "Paper Lantern Lightbox",
+    "A night train crosses backlit paper landscapes as the windows go dark one by one."
+  ],
+  "lemo-paper-popup": [
+    "Pop-Up Storybook",
+    "A book opens on a desk and its paper character steps out into the real world."
+  ],
+  "lemo-papercut-red": [
+    "Red Paper Cutouts",
+    "Traditional red paper motifs glow from behind to scare away a beast on a festive night."
+  ],
+  "lemo-pen-plotter": [
+    "Pen Plotter",
+    "A plotter draws terrain from real data in four inks and writes the final figure."
+  ],
+  "lemo-pictogram-motion": [
+    "Moving Pictograms",
+    "Vehicles, signs and everyday objects turn into geometric icons that pulse to music."
+  ],
+  "lemo-pip-simulation": [
+    "Natural Selection Simulation",
+    "Simple creatures compete for food as the population changes color over generations."
+  ],
+  "lemo-pixel-rpg": [
+    "16-Bit Pixel RPG",
+    "A save screen looks back on the hero's journey just before the final battle."
+  ],
+  "lemo-pop-art": [
+    "Pop Art",
+    "A single object multiplies into a wall of bold colors and oversized dots."
+  ],
+  "lemo-precise-mechanism": [
+    "Color-Coded Mechanism",
+    "An exploded mechanism lights up one system at a time to show how its gears work together."
+  ],
+  "lemo-printed-long-take": [
+    "Scratchboard Long Take",
+    "Follow birds through a valley in one continuous scratchboard shot as a counter ticks up."
+  ],
+  "lemo-risograph": [
+    "Risograph Print",
+    "Slightly misaligned layers of ink overlap like the pages of a handmade zine."
+  ],
+  "lemo-rubber-hose": [
+    "1930s Rubber Hose",
+    "Wide-eyed characters bounce across the screen on flexible, looping limbs."
+  ],
+  "lemo-satellite-briefing": [
+    "Satellite Briefing",
+    "A satellite view shows an inland sea turning to desert and the section that recovers behind a dam."
+  ],
+  "lemo-scifi-toon": [
+    "Sci-Fi Comedy",
+    "A tired genius opens a portal for coffee and tumbles through increasingly strange universes."
+  ],
+  "lemo-scratch-film": [
+    "Scratched Film",
+    "Scratches of light reveal a glowing fish rising through the dark alongside thousands of others."
+  ],
+  "lemo-security-xray": [
+    "Security X-Ray",
+    "X-rays and CT scans reveal the hidden contents of objects at a customs checkpoint."
+  ],
+  "lemo-shadow-puppet": [
+    "Shadow Theater",
+    "Flat leather puppets cast moving silhouettes on a lit screen to tell myths and legends."
+  ],
+  "lemo-silent-film": [
+    "1920s Silent Film",
+    "Black-and-white chases, dialogue cards and sped-up gags tell a story without spoken words."
+  ],
+  "lemo-silhouette-rhythm": [
+    "Silhouette Rhythm",
+    "A row of silhouettes moves to the beat. One arrives half a beat late and learns from the others."
+  ],
+  "lemo-silkscreen-poster": [
+    "Screen-Printed Travel Poster",
+    "A traveler crosses the world in full-bleed posters while a ticket tracks the distance home."
+  ],
+  "lemo-sketchnote": [
+    "Sketchnotes",
+    "A single hand-drawn line follows a fact from its source to its conclusion across a page of visual notes."
+  ],
+  "lemo-spreadsheet": [
+    "Spreadsheet Story",
+    "Reveal data cell by cell to show how splitting a group changes the conclusion."
+  ],
+  "lemo-spy-titles": [
+    "1960s Spy Titles",
+    "Geometric shapes chase a key across the screen before snapping into the final title."
+  ],
+  "lemo-stained-glass": [
+    "Stained Glass Legend",
+    "Panels of stained glass light up from dawn to dusk to tell a story of a knight and a dragon."
+  ],
+  "lemo-stick-explainer": [
+    "Stick Figure Explainer",
+    "Stick figures join hands to show how an idea spreads from one stranger to the entire planet."
+  ],
+  "lemo-swiss-motion": [
+    "Swiss Motion Design",
+    "A poster assembles itself on a Swiss grid with sans-serif type, then breaks one rule."
+  ],
+  "lemo-teardown": [
+    "Exploded Teardown",
+    "An object comes apart down to its chip, then closes as its real measurements appear."
+  ],
+  "lemo-telestrator": [
+    "Sports Telestrator",
+    "Freeze a play, draw over it and compare angles alongside a shot map."
+  ],
+  "lemo-text-flash-cuts": [
+    "Rapid Text Cuts",
+    "Quick, repeated flashes of words and phrases build tension until the final twist."
+  ],
+  "lemo-thermal-camera": [
+    "Thermal Camera",
+    "Scan a building at night to compare heat leaks, pipes and animal activity before and after renovation."
+  ],
+  "lemo-tilt-shift": [
+    "Tilt-Shift Miniature",
+    "Selective blur turns a real city into a model full of tiny trains, people and rush-hour traffic."
+  ],
+  "lemo-transit-map": [
+    "Subway Map",
+    "Watch a single rail line grow into an entire transit network year by year."
+  ],
+  "lemo-ukiyoe": [
+    "Ukiyo-e Waves",
+    "A traveler approaches a distant mountain in a series of Japanese prints, ending with a towering wave."
+  ],
+  "lemo-urban-sketch": [
+    "Urban Pen and Wash",
+    "A park appears in fine ink lines. A wash of color follows a straw hat blowing in the wind."
+  ],
+  "lemo-vintage-collage": [
+    "Vintage Engraving Collage",
+    "Period engravings, stamps and magazine cutouts trace the history of an object."
+  ],
+  "lemo-visual-investigation": [
+    "Visual Investigation",
+    "News footage, photos, testimony and records align on a timeline to reconstruct an event."
+  ],
+  "lemo-watercolor": [
+    "Watercolor Journey",
+    "Follow the rain from a red desert to a green coast in a continuous watercolor painting."
+  ],
+  "lemo-white-model": [
+    "White Model Projection",
+    "A projector paints a white scale model in layers, revealing a city from its foundations to its towers."
+  ],
+  "lemo-whiteboard": [
+    "Whiteboard Explainer",
+    "Simple labeled sketches build up step by step to explain a complex idea."
+  ],
+  "lemo-woodcut": [
+    "Woodcut Storybook",
+    "Bold carved lines and strong contrast frame a snowy scene that freezes when a bell rings."
+  ],
+  "as-whiteboard": [
+    "Whiteboard",
+    "Black marker strokes build a clean illustration on a white surface."
+  ],
+  "as-chalkboard": [
+    "Chalk Drawing",
+    "Colored chalk strokes leave dusty edges on a dark classroom board."
+  ],
+  "as-notepad-doodle": [
+    "Notebook Doodles",
+    "Quick sketches fill a notebook page with diagrams and handwritten notes."
+  ],
+  "as-blueprint": [
+    "Dimensioned Blueprint",
+    "Draft an object in precise lines and annotate its dimensions."
+  ],
+  "as-hand-drawn": [
+    "Freehand Pencil",
+    "Loose graphite outlines and shading build a hand-drawn scene."
+  ],
+  "as-urban-sketch": [
+    "Urban Sketch",
+    "Capture a street scene with quick perspective lines and patches of color."
+  ],
+  "as-crayon-book": [
+    "Crayon Storybook",
+    "Textured wax strokes and uneven shapes fill a colorful illustrated book."
+  ],
+  "as-watercolour": ["Watercolor", "Translucent washes blend into one another on textured paper."],
+  "as-one-line": ["Continuous Line", "One unbroken stroke traces a scene from start to finish."],
+  "as-cel-line-boil": [
+    "Hand-Drawn Line Boil",
+    "Subtle changes in the outline keep even a still pose in motion."
+  ],
+  "as-flat-vector": [
+    "Flat Vector",
+    "Crisp silhouettes and solid colors keep each movement easy to follow."
+  ],
+  "as-cel-anime-80s": [
+    "Retro Anime",
+    "Bold outlines and cel shading give the scene a 1980s anime look."
+  ],
+  "as-stick-figure": [
+    "Stick Figures",
+    "Simple figures act out a story through clear poses and gestures."
+  ],
+  "as-cut-out": [
+    "Cutout Collage",
+    "Layer paper shapes and move them like pieces of a handmade collage."
+  ],
+  "as-red-papercut": [
+    "Red Papercraft",
+    "Intricate red paper silhouettes unfold against a light background."
+  ],
+  "as-paper-pop-up": ["Pop-Up Book", "Paper scenery folds up from the pages as the book opens."],
+  "as-shadow-puppet": [
+    "Shadow Puppets",
+    "Backlit silhouettes act out a scene behind a translucent screen."
+  ],
+  "as-woodcut": [
+    "Dark Woodcut",
+    "Deep shadows and rough carved marks give each frame the look of a woodblock print."
+  ],
+  "as-engraving": [
+    "Antique Engraving",
+    "Fine parallel strokes and crosshatching reveal a vintage engraved illustration."
+  ],
+  "as-silkscreen-poster": ["Screen Printing", "Bold ink layers overlap to build a graphic poster."],
+  "as-ukiyo-e": [
+    "Floral Ukiyo-e",
+    "Flowers and flowing contours frame a Japanese woodblock scene."
+  ],
+  "as-art-deco": [
+    "Green Art Deco",
+    "Stepped shapes and decorative lines form a symmetrical green composition."
+  ],
+  "as-stained-glass": [
+    "Stained Glass",
+    "Dark outlines divide the image into luminous panels of colored glass."
+  ],
+  "as-memphis-diorama": [
+    "Memphis Room",
+    "Bright geometric patterns decorate a miniature room in the Memphis style."
+  ],
+  "as-sticker-explainer": [
+    "Sticker Explainer",
+    "Outlined stickers pop into place to illustrate each point."
+  ],
+  "as-math-diagram": [
+    "Math Diagram",
+    "Animate shapes, labels and equations to explain a mathematical relationship."
+  ],
+  "as-low-poly-island": [
+    "Low-Poly Island",
+    "Faceted terrain and blocky trees form a miniature island."
+  ],
+  "as-brick-toy": ["Toy Bricks", "Interlocking bricks snap together to build the scene."],
+  "as-glass-product": [
+    "Glass Product",
+    "Highlights and reflections follow the curves of a glass object."
+  ],
+  "as-claymation": [
+    "Claymation",
+    "Hand-shaped figures move in small steps like a stop-motion clay film."
+  ],
+  "as-pixel-art-rpg": [
+    "Pixel Art RPG",
+    "Retro sprites and tiled scenery tell a role-playing adventure."
+  ],
+  "as-silent-film": [
+    "Silent Cinema",
+    "Black-and-white action and title cards carry the story without speech."
+  ],
+  "as-newsreel": [
+    "Vintage Newsreel",
+    "Grain, flicker and bold headlines make the footage look like an old news broadcast."
+  ],
+  "as-lidar-survey": [
+    "LiDAR Scan",
+    "A cloud of points maps the contours of a three-dimensional scene."
+  ],
+  "as-microscope": [
+    "Microscope",
+    "A magnified view brings tiny structures and movements into focus."
+  ],
+  "as-hologram-hud": [
+    "Holographic HUD",
+    "Glowing readouts and scanning lines surround a holographic subject."
+  ],
+  "as-circuit-board": [
+    "Circuit Board",
+    "Signals travel through a network of electronic traces and components."
+  ],
+  "as-liquid-motion": [
+    "Liquid Motion",
+    "Glossy shapes stretch, bounce and settle like drops of liquid."
+  ],
+  "as-generative-abstract": [
+    "Generative Abstraction",
+    "Thousands of tiny strokes flow together to form recognizable shapes."
+  ],
+  "mg-launch-video": [
+    "Product Launch",
+    "Move slowly across real product screens, revealing a phrase over several shots before a call to action."
+  ],
+  "mg-milestone-reveal": [
+    "Milestone Reveal",
+    "Thousands of dots form a real follower, customer or sales milestone without confetti."
+  ],
+  "t1-ascii": [
+    "ASCII Terminal",
+    "Build an entire scene from monospace characters on a terminal screen."
+  ],
+  "t1-chrome": [
+    "Chrome Showreel",
+    "Move polished metallic forms through bands of reflected light."
+  ],
+  "t1-crayon": ["Crayon Story", "Tell a story with loose crayon drawings and textured pages."],
+  "t1-dark": [
+    "Premium Dark",
+    "Use a dark backdrop, restrained motion and carefully placed highlights to frame the subject."
+  ],
+  "t1-explainer": [
+    "Clean Explainer",
+    "Pair simple illustrations with direct narration to explain one idea at a time."
+  ],
+  "t1-game": [
+    "Image-Based Game",
+    "Turn still images into game scenes with animated characters, actions and interface elements."
+  ],
+  "t1-glow": ["Luminous Painting", "Soft pools of light bring a painted scene to life."],
+  "t1-hud": [
+    "Editorial HUD",
+    "Layer labels, tracking marks and data over footage like an editorial graphic."
+  ],
+  "t1-ink": ["Ink Wash", "Brushstrokes and pale washes spread across paper to reveal the scene."],
+  "t1-lyric": ["Kinetic Lyrics", "Animate individual words and phrases in time with a song."],
+  "t1-manifesto": ["Manifesto", "Bold statements and deliberate cuts build a visual argument."],
+  "t1-mono": [
+    "Monochrome Launch",
+    "Present a product through high-contrast black-and-white shots."
+  ],
+  "t1-papercut": ["Paper Cutout", "Move layers of cut paper at different depths to tell a story."],
+  "t1-penciltest": [
+    "Pencil Test",
+    "Rough pencil poses reveal the timing and movement of a hand-drawn animation."
+  ],
+  "t1-pixel": [
+    "Pixel Art",
+    "Use a tight pixel grid and a limited palette for a retro digital look."
+  ],
+  "t1-riso": [
+    "Riso Pop",
+    "Bright overlapping inks and visible print texture give the scene a poster-like finish."
+  ],
+  "t1-short": [
+    "Animated Short",
+    "Tell a compact character story with expressive poses and a clear ending."
+  ],
+  "t1-sketch": [
+    "Sketchbook",
+    "Loose drawings and handwritten notes fill the pages of a working sketchbook."
+  ],
+  "t1-teach": [
+    "Teaching Song",
+    "Pair a repeated musical phrase with illustrations that reinforce the lesson."
+  ],
+  "t1-title": [
+    "Title Sequence",
+    "Introduce the story with animated credits, type and recurring visual motifs."
+  ]
+}

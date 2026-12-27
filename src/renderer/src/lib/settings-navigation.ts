@@ -2,6 +2,7 @@ import {
   Activity,
   Bell,
   Cable,
+  Clapperboard,
   DatabaseBackup,
   Server,
   GitBranch,
@@ -41,6 +42,7 @@ export const SETTINGS_GROUPS = [
       { id: 'mcp-tunnel', label: 'mcpTunnel.heading', icon: Cable },
       { id: 'engineering', label: 'engineering.heading', icon: ScanEye },
       { id: 'cheat', label: 'cheat.title', icon: ScanLine },
+      { id: 'animation', label: 'animationTools.title', icon: Clapperboard },
       { id: 'hosting', label: 'hosting.heading', icon: Server },
       { id: 'backup', label: 'settings.backup.heading', icon: DatabaseBackup }
     ]

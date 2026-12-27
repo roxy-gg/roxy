@@ -51,6 +51,15 @@ jobs:
       - name: Shared suite (pure Node — tools, agents, prompts, providers, …)
         run: npm run smoke:shared
 
+      - name: Shorts Studio selection and tool contracts
+        run: npm run smoke:shorts
+
+      - name: Blender story validation and tool contracts
+        run: npm run smoke:blocks
+
+      - name: ModernGL scene validation and tool contracts
+        run: npm run smoke:alpine
+
       - name: Store guard (regression test over renderer source)
         run: npm run smoke:store
 
@@ -154,6 +163,16 @@ jobs:
         env:
           SMOKE_TIMEOUT_MS: '300000'
         run: npm run smoke:app
+
+      - name: Animation tools (Linux, via virtual display)
+        if: runner.os == 'Linux'
+        env:
+          ELECTRON_DISABLE_SANDBOX: '1'
+        run: xvfb-run --auto-servernum npm run smoke:animation-tools
+
+      - name: Animation tools
+        if: runner.os != 'Linux'
+        run: npm run smoke:animation-tools
 
       - name: Background image persistence (Linux, via virtual display)
         if: runner.os == 'Linux'

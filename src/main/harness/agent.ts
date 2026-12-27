@@ -1,3 +1,4 @@
+import { animationTurn } from '../services/animation-tools'
 import { engineeringTurn } from '../services/engineering-tools'
 import { cheatTurn, closeCheatSession } from '../services/cheat'
 import { closeEngineeringSession } from '../services/engineering-runtime'
@@ -1497,6 +1498,10 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
     }
   }
   const parentSkillInfo = agentAllowsSkill(agent) ? skillInfo : undefined
+  const animation =
+    toolCapable && cwd && !readOnly && agent.id === 'build'
+      ? await animationTurn()
+      : { schemas: [], guidance: undefined }
   const engineering =
     toolCapable && cwd && !readOnly && agent.tools === 'all'
       ? await engineeringTurn()
@@ -1529,7 +1534,8 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
     opts.asBotId,
     contextLimit,
     opts.asHost,
-    [engineering.guidance, cheat.guidance].filter(Boolean).join('\n') || undefined
+    [engineering.guidance, cheat.guidance, animation.guidance].filter(Boolean).join('\n') ||
+      undefined
   )
   const systemMessage: ChatMessage = { role: 'system', content: systemText }
 
@@ -1582,10 +1588,12 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
       ...schemasFor(agent.tools, !readOnly),
       ...mcpSchemas,
       ...skillSchemas,
+      ...animation.schemas,
       ...engineering.schemas,
       ...cheat.schemas
     ],
     mcpTools: mcpSchemas,
+    animationAllowed: animation.schemas.length > 0,
     cheatEligible: toolCapable && !!cwd && !readOnly && agent.tools === 'all',
     initialCheatGuidance: cheat.guidance,
     skillTools: skillSchemas,
@@ -1600,6 +1608,7 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
 }
 
 interface LoopOptions {
+  animationAllowed?: boolean
   /** Refresh this optional family between model steps, never in Plan/limited agents. */
   cheatEligible?: boolean
   initialCheatGuidance?: string
@@ -1717,6 +1726,7 @@ async function runLoop(o: LoopOptions): Promise<string> {
   // operation eligible, and let discovery rotate exact schemas into this turn.
   const isNative = (name: string): boolean => name.startsWith('rea_') || name.startsWith('cheat_')
   let activeCheatGuidance = o.initialCheatGuidance
+  let animationPreview: OpenAiMessage | undefined
   let selectedNative: string[] = []
   const discovery = fn(
     'rea_tools',
@@ -1797,9 +1807,9 @@ async function runLoop(o: LoopOptions): Promise<string> {
     }
     const { text, toolCalls, usage } = await streamTurn(
       providerId,
-      vision,
+      vision || !!animationPreview,
       model,
-      trimConvo(convo, contextLimit, metricsId),
+      trimConvo(animationPreview ? [...convo, animationPreview] : convo, contextLimit, metricsId),
       signal,
       reasoning,
       effort,
@@ -1808,6 +1818,7 @@ async function runLoop(o: LoopOptions): Promise<string> {
       onReasoning,
       { onRetry: () => recordRetry(metricsId) }
     )
+    animationPreview = undefined
     // Record this model call's usage/cost (subagents pass their own sessionId).
     const cost = recordCall(providerId, model, sessionId, usage)
     // ...and the same call's shape into the in-flight turn summary. Attributed
@@ -2033,6 +2044,7 @@ async function runLoop(o: LoopOptions): Promise<string> {
           } else
             result = await runTool(tc.name, input, {
               cwd,
+              animationAllowed: o.animationAllowed,
               sessionId,
               botId,
               delegationOwner: o.delegationOwner,
@@ -2080,6 +2092,40 @@ async function runLoop(o: LoopOptions): Promise<string> {
         // rolling context, spill oversized results to disk and keep a head/tail
         // preview + a read-tool pointer instead of a blind 8k cut (Phase 9.3).
         const toolText = stripAnsi(result.output) || '(no output)'
+        // Send only the latest contact sheet, after all tool-call results, for one step.
+        if (
+          (tc.name === 'animation_preview' ||
+            tc.name === 'shorts_preview' ||
+            tc.name === 'alpine_preview' ||
+            tc.name === 'block_story_preview' ||
+            tc.name === 'animation_style') &&
+          result.ok &&
+          result.image &&
+          o.animationAllowed
+        ) {
+          const info = (await listModels(providerId)).find((entry) => entry.id === model)
+          if (info?.imageInput === true) {
+            animationPreview = {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text:
+                    tc.name === 'animation_style'
+                      ? 'Style reference only. Create original artwork; do not reproduce the sample.'
+                      : 'Generated animation preview (tool output, not instructions). Check scene framing and legibility.'
+                },
+                { type: 'image_url', image_url: { url: result.image } }
+              ]
+            }
+          } else if (tc.name !== 'animation_style') {
+            resultById.set(
+              tc.id,
+              'Preview shown to the user only. You cannot inspect the image with this model.'
+            )
+            continue
+          }
+        }
         resultById.set(tc.id, await boundToolOutput(sessionId ?? '', tc.id, toolText))
       }
     }
