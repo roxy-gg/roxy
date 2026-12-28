@@ -35,8 +35,10 @@ export async function connectVerifiedProvider(
     return { ok: false, error: 'invalidEndpoint' }
   }
 
+  // These gateways publish their model list, so only `/key` can prove a key.
+  const checksKey = seed.id === 'openrouter' || seed.id === 'trustedrouter'
   let path = '/models'
-  if (seed.id === 'openrouter') path = '/key'
+  if (checksKey) path = '/key'
   if (seed.wire === 'anthropic' && !url.pathname.endsWith('/v1')) path = '/v1/models'
   url.pathname = url.pathname.replace(/\/+$/, '') + path
 
@@ -73,15 +75,14 @@ export async function connectVerifiedProvider(
     else if ([404, 405, 501].includes(response.status)) error = 'unsupported'
     else if (!response.ok) error = 'unavailable'
     else if (
-      seed.id === 'openrouter' &&
+      checksKey &&
       (body?.data?.is_management_key === true || body?.data?.is_provisioning_key === true)
     ) {
       error = 'forbidden'
     } else {
-      const validBody =
-        seed.id === 'openrouter'
-          ? typeof body?.data?.label === 'string'
-          : Array.isArray(seed.wire === 'google' ? body?.models : body?.data)
+      const validBody = checksKey
+        ? typeof body?.data?.label === 'string'
+        : Array.isArray(seed.wire === 'google' ? body?.models : body?.data)
       if (!validBody) error = 'unsupported'
       else {
         // Public catalogs can return 200 even with a bogus Bearer token.

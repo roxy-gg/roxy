@@ -360,6 +360,58 @@ async function listRoxyModels(connectionId: string): Promise<ModelInfo[]> {
 }
 
 /**
+ * TrustedRouter publishes its full text catalog without a key, in the same
+ * record shape as roxy.gg. models.dev lists only part of it, so read it live.
+ */
+const TRUSTEDROUTER_CATALOG_URL =
+  'https://api.trustedrouter.com/v1/models?output_modalities=text&view=compact'
+let trustedRouterCache: { at: number; data: ModelInfo[] } | null = null
+
+/** Keep a row usable when one of its fields is missing or has an unknown shape. */
+function trustedRouterRecord(m: RoxyModel & { pricing?: { prompt_max?: string } }): RoxyModel {
+  const size = (n: unknown): number | undefined =>
+    typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : undefined
+  const context = size(m.context_length)
+  const output = size(m.top_provider?.max_completion_tokens)
+  // The router's own models cost whatever they route to: a negative price or a
+  // price range is not a rate the usage meter can multiply by.
+  const priced = Number(m.pricing?.prompt) >= 0 && m.pricing?.prompt_max === undefined
+  return {
+    id: m.id,
+    name: typeof m.name === 'string' ? m.name : m.id,
+    context_length: context,
+    supported_parameters: Array.isArray(m.supported_parameters) ? m.supported_parameters : [],
+    architecture: Array.isArray(m.architecture?.input_modalities) ? m.architecture : undefined,
+    reasoning: m.reasoning ?? undefined,
+    pricing: priced ? m.pricing : undefined,
+    // Exactly 90% of the context is the catalog's estimate, not a published limit.
+    top_provider: {
+      max_completion_tokens: context && output === Math.floor(context * 0.9) ? undefined : output
+    }
+  }
+}
+
+/** The catalog is public, so the user's key is never sent with this request. */
+async function listTrustedRouterModels(): Promise<ModelInfo[]> {
+  if (trustedRouterCache && Date.now() - trustedRouterCache.at < TTL_MS)
+    return trustedRouterCache.data
+  const res = await fetch(TRUSTEDROUTER_CATALOG_URL, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(20_000)
+  })
+  if (!res.ok) throw new Error('TrustedRouter catalog unavailable')
+  const body = (await res.json()) as { data?: RoxyModel[] }
+  if (!Array.isArray(body.data)) throw new Error('Invalid TrustedRouter catalog')
+  const data = toModelInfo({
+    data: body.data
+      .filter((m) => typeof m?.id === 'string' && m.id.length > 0)
+      .map(trustedRouterRecord)
+  })
+  trustedRouterCache = { at: Date.now(), data }
+  return data
+}
+
+/**
  * Models for a subscription provider: whatever the local CLIProxyAPI sidecar
  * currently exposes for THAT subscription.
  *
@@ -427,6 +479,7 @@ export async function listModelCatalog(
       if (seed === 'github-copilot' && !copilotCaches.get(providerId)?.pending)
         invalidateCopilotModels(providerId)
       else if (seed === 'roxy') roxyCaches.delete(providerId)
+      else if (seed === 'trustedrouter') trustedRouterCache = null
       else if (!isCliProxyProvider(seed) && seed !== 'github-copilot') cache = null
     }
     return { models: await discoverModels(providerId) }
@@ -445,6 +498,7 @@ async function discoverModels(providerId: string): Promise<ModelInfo[]> {
   const seedId = getProviderSeedId(providerId)
   if (seedId === 'github-copilot') return listCopilotModels(providerId)
   if (seedId === 'roxy') return listRoxyModels(providerId)
+  if (seedId === 'trustedrouter') return listTrustedRouterModels()
   if (isCliProxyProvider(seedId)) return listSubscriptionModels(providerId)
   if (
     provider?.baseURL &&
@@ -510,6 +564,9 @@ export function modelCost(providerId: string, modelId: string): ModelCost | unde
   const seedId = getProviderSeedId(providerId)
   if (seedId === 'roxy') {
     return roxyCaches.get(providerId)?.data.find((m) => m.id === modelId)?.cost
+  }
+  if (seedId === 'trustedrouter') {
+    return trustedRouterCache?.data.find((m) => m.id === modelId)?.cost
   }
   // Copilot's own per-token rates for this account, not models.dev's list price.
   if (seedId === 'github-copilot') {

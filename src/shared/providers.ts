@@ -167,6 +167,16 @@ export const SEED_PROVIDERS: SeedProvider[] = [
     notes: 'OpenAI-compatible — paste an API key from openrouter.ai/keys.'
   },
   {
+    id: 'trustedrouter',
+    name: 'TrustedRouter',
+    wire: 'openai-chat',
+    auth: 'api-key',
+    group: 'gateway',
+    baseURL: 'https://api.trustedrouter.com/v1',
+    env: ['TRUSTEDROUTER_API_KEY'],
+    notes: 'OpenAI-compatible — paste an API key from trustedrouter.com/console/api-keys.'
+  },
+  {
     id: 'vercel',
     name: 'Vercel AI Gateway',
     wire: 'openai-chat',

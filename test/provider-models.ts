@@ -53,6 +53,8 @@ void app
           if (seed.id === 'roxy') assert.equal(String(url), 'https://roxy.gg/v1/models')
           if (seed.id === 'openrouter')
             assert.equal(String(url), 'https://openrouter.ai/api/v1/key')
+          if (seed.id === 'trustedrouter')
+            assert.equal(String(url), 'https://api.trustedrouter.com/v1/key')
           if (seed.id === 'anthropic') {
             assert.equal(String(url), 'https://api.anthropic.com/v1/models')
             assert.equal(headers.get('anthropic-version'), '2023-06-01')
@@ -60,7 +62,7 @@ void app
           if (seed.id === 'google')
             assert.equal(String(url), 'https://generativelanguage.googleapis.com/v1beta/models')
           return Response.json(
-            seed.id === 'openrouter'
+            seed.id === 'openrouter' || seed.id === 'trustedrouter'
               ? { data: { label: 'test' } }
               : seed.wire === 'google'
                 ? { models: [] }
@@ -319,6 +321,82 @@ void app
       const recovered = await listModelCatalog(teamA.id)
       assert.equal(recovered.models[0]?.id, 'recovered')
       assert.equal(recovered.error, undefined, 'success clears the prior failure')
+
+      // TrustedRouter's catalog is public: read live, never with the user's key.
+      const trusted = repo.connectProvider({ id: 'trustedrouter', apiKey: 'tr-key' })
+      let trustedCalls = 0
+      globalThis.fetch = async (url, options) => {
+        trustedCalls++
+        assert.equal(
+          String(url),
+          'https://api.trustedrouter.com/v1/models?output_modalities=text&view=compact'
+        )
+        assert.equal(new Headers(options?.headers).get('Authorization'), null)
+        return Response.json({
+          data: [
+            {
+              id: 'openai/gpt-6-luna',
+              name: 'OpenAI: GPT-6 Luna',
+              context_length: 1050000,
+              architecture: { input_modalities: ['image', 'text'] },
+              pricing: { prompt: '0.000001', completion: '0.000002' },
+              top_provider: { max_completion_tokens: 128000 },
+              supported_parameters: ['tools', 'reasoning_effort'],
+              reasoning: { supported_efforts: ['max', 'high', 'low', 'minimal'] }
+            },
+            {
+              id: 'deepseek/estimated-output',
+              name: 'Estimated',
+              context_length: 1048576,
+              top_provider: { max_completion_tokens: 943718 }
+            },
+            { id: 'trustedrouter/auto', pricing: { prompt: '0.0000001', prompt_max: '0.000001' } },
+            { id: 'trustedrouter/advisor', pricing: { prompt: '-1', completion: '-1' } },
+            {
+              id: 'odd/shapes',
+              name: null,
+              context_length: '8k',
+              architecture: 'text',
+              pricing: null,
+              top_provider: null,
+              supported_parameters: { tools: true },
+              reasoning: null
+            },
+            { name: 'no id' },
+            null
+          ]
+        })
+      }
+      const trustedModels = await listModels(trusted.id)
+      const trustedModel = (id: string): (typeof trustedModels)[number] =>
+        trustedModels.find((m) => m.id === id)!
+      assert.equal(trustedModels.length, 5, 'only rows without an id are dropped')
+      assert.deepEqual(trustedModel('openai/gpt-6-luna'), {
+        id: 'openai/gpt-6-luna',
+        name: 'OpenAI: GPT-6 Luna',
+        reasoning: true,
+        toolCall: true,
+        imageInput: true,
+        reasoningEfforts: ['low', 'high', 'max'],
+        contextLimit: 1050000,
+        outputLimit: 128000,
+        cost: { input: 1, output: 2 }
+      })
+      assert.equal(trustedModel('deepseek/estimated-output').outputLimit, undefined)
+      assert.equal(trustedModel('odd/shapes').name, 'odd/shapes')
+      assert.equal(trustedModel('odd/shapes').contextLimit, undefined)
+      assert.equal(modelCost(trusted.id, 'openai/gpt-6-luna')?.output, 2)
+      assert.equal(modelCost(trusted.id, 'trustedrouter/auto'), undefined, 'a range is not a rate')
+      assert.equal(modelCost(trusted.id, 'trustedrouter/advisor'), undefined, 'no negative spend')
+      await listModels(trusted.id)
+      assert.equal(trustedCalls, 1, 'the catalog is cached')
+      await listModelCatalog(trusted.id, true)
+      assert.equal(trustedCalls, 2, 'refresh reads it again')
+      const trustedEndpoint = await openaiEndpoint(trusted.id)
+      assert.equal(trustedEndpoint.url, 'https://api.trustedrouter.com/v1/chat/completions')
+      assert.equal(trustedEndpoint.headers.Authorization, 'Bearer tr-key')
+      assert.equal(trustedEndpoint.headers['X-Title'], 'Roxy')
+      assert.equal((await openaiEndpoint(apiB.id)).headers['X-Title'], undefined)
 
       // Exercise prepareConnection failures without downloading or launching a sidecar.
       assert.deepEqual(await listModelCatalog(CODEX_PROVIDER_ID), {
