@@ -372,6 +372,11 @@ export async function requestModel(providerId: string, model: string): Promise<s
   return routeModel(providerId, model)
 }
 
+/** TrustedRouter reports usage by app name; no other provider is sent it. */
+function appHeaders(seedId: string): Record<string, string> {
+  return seedId === 'trustedrouter' ? { 'X-Title': 'Roxy' } : {}
+}
+
 /** Resolve account credentials and the live OpenAI-compatible endpoint. */
 export async function openaiEndpoint(
   providerId: string,
@@ -396,7 +401,8 @@ export async function openaiEndpoint(
     url: opts.responses ? `${base}/responses` : `${base}/chat/completions`,
     headers: {
       'Content-Type': 'application/json',
-      ...(key ? { Authorization: `Bearer ${key}` } : {})
+      ...(key ? { Authorization: `Bearer ${key}` } : {}),
+      ...appHeaders(provider.seedId)
     }
   }
 }
@@ -624,7 +630,8 @@ export async function streamChat(opts: StreamChatOptions): Promise<void> {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(key ? { Authorization: `Bearer ${key}` } : {})
+          ...(key ? { Authorization: `Bearer ${key}` } : {}),
+          ...appHeaders(provider.seedId)
         },
         body: JSON.stringify({
           model: routedModel,
